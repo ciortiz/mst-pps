@@ -34,7 +34,7 @@ to the MST tree. Live receiver startup programs zero demand.
   Test mode creates separate storage under `test-files/`. The CSV contains
   BT time and current, then BP time and current, in ms and kA. NaNs pad
   the shorter waveform.
-- `archive/oscillations/` and `examples/` contain inactive prototypes.
+- `examples/` contains the feedback interface prototype.
 - `tests/` contains offline checks. Run
   `.venv/bin/python -m unittest discover -s tests` in test mode with a display
   to include the GUI tests.
