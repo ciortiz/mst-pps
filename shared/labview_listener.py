@@ -23,8 +23,9 @@ class LabVIEWSubscriber:
         self.last_broadcast = None
         self.fault_counter = 0  # tracks no. of soft failed interceptions
         self.is_alive = True  # flag recording subscriber lifetime
-        self.message_received = True  # operator-LabVIEW status
+        self.message_received = TEST_MODE  # wait for the first live message
 
+        self.broadcast_missing = False
         self.context = zmq.Context()
         self.subscriber = None
 
@@ -118,11 +119,9 @@ class LabVIEWSubscriber:
                 self.close()
                 raise RuntimeError
 
-            if getattr(self, '_notify_no_message_has_run', True):
-                # Reset `RunOnce` flag so method can run again if needed
-                setattr(self, '_notify_no_message_has_run', False)
-
-                self.message_received = True
+            LabVIEWSubscriber.notify_no_message.reset(self)
+            self.message_received = True
+            self.broadcast_missing = False
 
         except zmq.Again:
             self.fault_counter += 1
@@ -130,6 +129,7 @@ class LabVIEWSubscriber:
                 # 3 faults in a row is sufficient to warrant notifying user
                 self.notify_no_message()
                 self.message_received = False
+                self.broadcast_missing = True
                 self.fault_counter = 0
         except zmq.ZMQError as e:
             logging.critical(
@@ -169,7 +169,7 @@ class LabVIEWSubscriber:
             # Allow sleep so that loop is conducted only every second exactly
             elapsed_time = (time.monotonic() - start_time) % loop_interval
             time_to_sleep = max(loop_interval - elapsed_time, 0.)
-            time.sleep(time_to_sleep)
+            stop_event.wait(time_to_sleep)
 
     def close(self):
         """Terminate ZeroMQ processes."""
@@ -177,6 +177,7 @@ class LabVIEWSubscriber:
             self.subscriber.close()
         self.context.term()
 
+        self.message_received = False
         self.is_alive = False
 
 

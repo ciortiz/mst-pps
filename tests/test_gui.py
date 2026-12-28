@@ -30,7 +30,7 @@ class InterfaceTest(unittest.TestCase):
 
     def cancel_updates(self, app):
         status = app.controller_status
-        status.display.master.after_cancel(status.timer)
+        status.view_status.after_cancel(status.timer)
 
     def check_help(self, root, menu, title):
         """Check that Help opens the correct read-only guide."""
@@ -57,15 +57,15 @@ class InterfaceTest(unittest.TestCase):
         from receiver.model.main import Model as Reader
 
         view = View()
-        self.addCleanup(view.root.destroy)
+        self.addCleanup(view.view_root.destroy)
         model = Model(self.subscriber)
         with patch.object(view, 'mainloop'):
             app = Controller(view, model)
             self.addCleanup(self.cancel_updates, app)
             controller = app.controller_commit
-        view.root.update()
-        self.assertIn('[TEST]', view.root.title())
-        button = view.commit_panel.button_commit
+        view.view_root.update()
+        self.assertIn('[TEST]', view.view_root.title())
+        button = view.view_commit.button_commit
         separator = view.commit_separator
         clear = view.button_panel.button_clear
         above = separator.winfo_rooty() - clear.winfo_rooty()
@@ -74,41 +74,60 @@ class InterfaceTest(unittest.TestCase):
                 above - clear.winfo_height(), below - separator.winfo_height()
         )
         self.check_help(
-                view.root, view.menubar.menubar,
+                view.view_root, view.view_root.menubar,
                 'Signal generator operator guide'
         )
-        view.menubar.help_menu.invoke('Hardware info')
-        view.root.update()
-        view.root.children['hardware'].destroy()
-        self.assertIsNone(view.magnetics_plot.mpl_canvas.toolbar)
+        view.view_root.help_menu.invoke('Hardware info')
+        view.view_root.update()
+        view.view_root.children['hardware'].destroy()
+        self.assertIsNone(view.view_plot.mpl_canvas.toolbar)
         self.assertEqual(
                 view.button_panel.button_revert.cget('text'), 'Previous'
         )
         for page in (view.RFP_page, view.tokamak_page):
             view.notebook_waveforms.select(page.frame_basic.master.master)
-            view.root.update()
+            view.view_root.update()
             self.assertTrue(page.frame_advanced.winfo_ismapped())
             self.assertNotIn('var_bias_start', page.parameters)
         tokamak = view.tokamak_page
         tokamak.var_BP_waveform_end.set(95.)
-        with patch('tkinter.messagebox.showerror') as error:
-            app.controller_tokamak.preview_waveforms()
-            error.assert_called_once()
+        app.controller_tokamak.preview_waveforms()
+        self.assertIn('core-cocking', tokamak.label_notice.cget('text'))
         self.assertFalse(model.commit_is_needed)
         tokamak.set_to_default()
 
-        from generator.view.plot import ZoomControls
-        zoom = ZoomControls(view, view.magnetics_plot)
+        root = view.view_root
+        root.show_hide.invoke('BT plot')
+        self.assertEqual(
+                root.show_hide.entrycget('BP plot', 'state'), 'disabled'
+        )
+        root.show_hide.invoke('BT plot')
+        zoom = app.controller_plot.zoom()
+        root.update()
+        self.assertFalse(zoom.notice.winfo_ismapped())
+        zoom.var_min_time.set(-15.)
+        zoom.entries[0].event_generate('<FocusOut>')
+        root.update()
+        self.assertTrue(zoom.notice.winfo_ismapped())
+        self.assertTrue(zoom.button_done.instate(['disabled']))
+        self.assertIn('Keep times within', zoom.notice['text'])
+        self.assertEqual(zoom.entries[0]['style'], 'Invalid.TEntry')
+        zoom.var_min_time.set(5.272)
+        zoom.entries[0].event_generate('<FocusOut>')
+        root.update()
+        self.assertFalse(zoom.button_done.instate(['disabled']))
+        self.assertEqual(float(zoom.entries[0].get()), 5.3)
+        self.assertFalse(zoom.notice.winfo_ismapped())
         zoom.var_min_time.set(10.)
         zoom.var_max_time.set(5.)
         zoom.done()
-        self.assertEqual(view.magnetics_plot.x_limit, (5., 10.))
+        self.assertEqual(view.view_plot.x_limit, (5., 10.))
 
         text = view.field_entries.text_BT_primary
         for editor in view.field_entries.text_list:
             editor.delete('1.0', 'end')
             editor.insert('1.0', '-14.0, -26.39999')
-            view.root.update_idletasks()
+            view.view_root.update_idletasks()
             self.assertEqual(editor.xview(), (0., 1.))
         controller.clear_candidates()
         for value, result in (
@@ -127,7 +146,7 @@ class InterfaceTest(unittest.TestCase):
         target = 'constants.ConstantsShared.COMMON_FILE'
         self.enterContext(patch(target, common))
         reader = Reader(self.subscriber, common)
-        button = view.commit_panel.button_commit
+        button = view.view_commit.button_commit
         opposite = view.field_entries.text_BP_primary
         self.assertEqual(button.cget('style'), 'Success.TButton')
         editor = view.frame_field_entries.master
@@ -163,7 +182,7 @@ class InterfaceTest(unittest.TestCase):
             controller.zero_waveforms()
             before = text.winfo_geometry()
             text.focus_force()
-            view.root.update()
+            view.view_root.update()
             self.assertEqual(text.winfo_geometry(), before)
             self.assertEqual(int(text['highlightthickness']), 2)
             self.assertEqual(
@@ -173,26 +192,26 @@ class InterfaceTest(unittest.TestCase):
             text.insert('1.0', 'bad')
             controller.commit_candidates()  # before Tk processes <<Modified>>
             self.assertEqual(common.read_bytes(), b'')
-            view.root.update()
+            view.view_root.update()
             self.assertTrue(button.instate(['disabled']))
             opposite.focus_set()
-            view.root.update()
+            view.view_root.update()
             self.assertEqual(text.validation, 'syntax failure')
             self.assertTrue(view.label_notice.cget('text'))
             self.assertFalse(model.temp_state.bt_wave[:, 1].any())
 
             for current in (1., 2.):
                 text.focus_set()
-                view.root.update()
+                view.view_root.update()
                 text.delete('1.0', 'end')
                 text.insert('1.0', f'-14,0\n0,{current}\n106,0')
-                view.root.update()
+                view.view_root.update()
                 self.assertTrue(button.instate(['disabled']))
                 before = common.read_bytes()
                 button.event_generate('<ButtonPress-1>', x = 5, y = 5)
-                view.root.update()
+                view.view_root.update()
                 button.event_generate('<ButtonRelease-1>', x = 5, y = 5)
-                view.root.update()
+                view.view_root.update()
                 self.assertEqual(common.read_bytes(), before)
                 self.assertEqual(model.temp_state.bt_wave[1, 1], current)
                 self.assertFalse(view.label_notice.cget('text'))
@@ -237,22 +256,46 @@ class InterfaceTest(unittest.TestCase):
         from generator.view.main import View
 
         view = View()
-        self.addCleanup(view.root.destroy)
+        self.addCleanup(view.view_root.destroy)
         model = Model(self.subscriber)
         with patch.object(view, 'mainloop'):
             app = Controller(view, model)
             self.addCleanup(self.cancel_updates, app)
-        view.root.update()
+        view.view_root.update()
+        root = view.view_root
+        page = view.RFP_page
+        link = page.settings_link
+        link.event_generate('<Enter>')
+        self.assertEqual(
+                str(link['background']),
+                view.cosmetics.colors['primary highlight']
+        )
+        link.event_generate('<Leave>')
+        self.assertFalse(page.label_notice.winfo_ismapped())
+        page.var_reversal_parameter.set(1.)
+        page.var_bias_amplitude.set(100.)
+        page.var_flattop_end.set(55.)
+        page.entry_reversal_parameter.event_generate('<FocusOut>')
+        root.update()
+        self.assertTrue(page.label_notice.winfo_ismapped())
+        for text in ('Keep F within', 'BP bias', 'before it ends'):
+            self.assertIn(text, page.label_notice['text'])
+        self.assertEqual(
+                page.entry_reversal_parameter['style'], 'Invalid.TEntry'
+        )
+        page.set_to_default()
+        root.update()
+        self.assertFalse(page.label_notice.winfo_ismapped())
         for tab in (app.controller_RFP, app.controller_tokamak):
             page = tab.page
             page.button_preview.invoke()
             self.assertTrue(page.button_previous.instate(['disabled']))
             page.checkbutton_oscillations.state = 1
             popup = tab.open_settings()
-            self.assertIsNone(view.root.grab_current())
-            view.root.update()
+            self.assertIsNone(view.view_root.grab_current())
+            view.view_root.update()
             self.assertTrue(popup.winfo_viewable())
-            self.assertIs(view.root.grab_current(), popup)
+            self.assertIs(view.view_root.grab_current(), popup)
             color = view.cosmetics.lookup(
                     'ReadOnly.TCombobox', 'bordercolor', ('readonly', 'focus')
             )
@@ -266,7 +309,7 @@ class InterfaceTest(unittest.TestCase):
                 self.assertEqual(profile.values()['initial'], .1)
             profile.shape.set('Triangle')
             profile.shape.event_generate('<<ComboboxSelected>>')
-            view.root.update()
+            view.view_root.update()
             bp = popup.profiles['BP']
             self.assertIs(profile.shape.master, bp.shape.master)
             self.assertTrue(profile.entries['delay'].winfo_ismapped())
@@ -277,10 +320,32 @@ class InterfaceTest(unittest.TestCase):
                 self.assertTrue(popup.labels[key].winfo_ismapped())
             profile.entries['low'].delete(0, 'end')
             profile.entries['low'].insert(0, '5001')
+            bp.entries['phase'].replace_value(1000000)
+            root.update()
+            self.assertTrue(popup.button_done.instate(['disabled']))
+            popup.done()
+            self.assertIn('[-2, 2]', popup.notice['text'])
+            self.assertEqual(bp.entries['phase']['style'], 'Invalid.TEntry')
+            self.assertEqual(profile.entries['low']['style'], 'Invalid.TEntry')
+            bp.entries['phase'].replace_value(.123456)
+            bp.entries['phase'].event_generate('<FocusOut>')
+            self.assertEqual(float(bp.entries['phase'].get()), .12346)
             popup.done()
             self.assertIn('5000', popup.notice.cget('text'))
             profile.entries['low'].delete(0, 'end')
-            profile.entries['low'].insert(0, '300')
+            profile.entries['low'].insert(0, '300.478')
+            profile.entries['start'].replace_value(50.)
+            bp.entries['start'].replace_value(50.)
+            popup.done()
+            for field in ('BT', 'BP'):
+                self.assertIn(
+                        f'Start {field} oscillations before ramp-down '
+                        '(40.0 ms)',
+                        popup.notice['text']
+                )
+            self.assertEqual(float(profile.entries['low'].get()), 300.48)
+            profile.entries['start'].replace_value(15.)
+            bp.entries['start'].replace_value(15.)
             popup.done()
             self.assertFalse(popup.winfo_exists())
             page.button_preview.invoke()
@@ -298,19 +363,107 @@ class InterfaceTest(unittest.TestCase):
                 app.controller_RFP.settings, app.controller_tokamak.settings
         )
         original = model.temp_state.bp_wave
-        view.menubar.operate.invoke('Arithmetic')
-        view.root.update()
-        popup = view.root.grab_current()
+        view.view_root.operate.invoke('Arithmetic')
+        view.view_root.update()
+        popup = view.view_root.grab_current()
+        self.assertTrue(popup.button_done.instate(['disabled']))
         self.assertEqual(popup.field.get(), 'BT primary')
         self.assertEqual(int(popup.amount['width']), 8)
         self.assertEqual(int(popup.start['width']), 5)
-        popup.amount.insert(0, '1')
-        popup.start.insert(0, '-14')
-        popup.stop.insert(0, '-13')
+        popup.amount.insert(0, '1.000001')
+        popup.amount.event_generate('<FocusOut>')
+        self.assertEqual(float(popup.amount.get()), 1.)
+        self.assertFalse(popup.notice['text'])
+        popup.done()
+        self.assertIn('finite numbers', popup.notice['text'])
+        popup.start.insert(0, '-13.01')
+        popup.stop.insert(0, '-14')
+        root.update()
+        self.assertFalse(popup.button_done.instate(['disabled']))
         popup.done()
         self.assertEqual(model.temp_state.bt_wave[0, 1], 1.)
         self.assertIs(original, model.temp_state.bp_wave)
         self.assertFalse(model.commit_state.bt_wave[:, 1].any())
+
+    def test_magnetising_preview(self):
+        import numpy as np
+
+        from generator.controller.main import Controller
+        from generator.model.main import Model
+        from generator.view.main import View
+
+        view = View()
+        self.addCleanup(view.view_root.destroy)
+        model = Model(self.subscriber)
+        with patch.object(view, 'mainloop'):
+            app = Controller(view, model)
+        self.cancel_updates(app)
+        root = view.view_root
+        root.update()
+        editor = app.controller_commit
+        control = editor.magnetising
+        panel = view.magnetising
+        self.subscriber.last_broadcast = (1261215048, 'IDLE', 0)
+        app.controller_RFP.preview_waveforms()
+        with patch('generator.model.main.save_common'):
+            editor.commit_candidates()
+        panel.toggle.toggle()
+        root.update()
+        self.assertEqual(control.interval, (.6, 40.))
+        self.assertEqual(control.baseline, 1261215048)
+        control.poll()
+        self.assertIsNone(control.future)
+        original = model.commit_state
+        signal = np.array([0., 100.]), np.array([1., 1.])
+        with patch(
+                'generator.controller.magnetising.read_current',
+                return_value = signal
+        ) as read:
+            self.subscriber.last_broadcast = (1261216001, 'IDLE', 1)
+            control.poll()
+            control.future.result(timeout = 2)
+            control.poll()
+            read.assert_called_once_with(1261216001)
+        self.assertIn('1261216001', panel.notice['text'])
+        np.testing.assert_array_equal(
+                original.bt_wave, model.temp_state.bt_wave
+        )
+        self.assertAlmostEqual(
+                np.interp(10., *model.temp_state.bp_wave.T),
+                np.interp(10., *original.bp_wave.T) + 1.
+        )
+        self.assertTrue(model.commit_is_needed)
+        with patch('generator.model.main.save_common'):
+            editor.commit_candidates()
+        self.assertEqual(control.baseline, 1261216001)
+        self.assertNotIn('Reference', panel.notice['text'])
+        self.subscriber.last_broadcast = (1261216002, 'IDLE', 2)
+        with patch(
+                'generator.controller.magnetising.read_current',
+                return_value = signal
+        ):
+            control.poll()
+            control.future.result(timeout = 2)
+            editor.zero_waveforms()
+            control.poll()
+        self.assertFalse(model.temp_state.bp_wave[:, 1].any())
+        self.assertIsNone(control.reference)
+        editor.legitimise_candidates(original.bt_wave, original.bp_wave)
+        self.assertFalse(panel.valid)
+        for entry, value in zip(panel.entries, (1., 20.)):
+            entry.replace_value(value)
+        root.update()
+        self.assertTrue(panel.valid)
+        self.assertEqual(control.interval, (1., 20.))
+        control.published(1261216001)
+        self.assertIsNone(control.baseline)
+        panel.toggle.toggle()
+        control.published(1261216002)
+        self.subscriber.last_broadcast = (1261216003, 'IDLE', 3)
+        panel.toggle.toggle()
+        control.poll()
+        self.assertIsNone(control.reference)
+        self.assertIsNone(control.future)
 
     def test_monitor(self):
         import time
@@ -349,6 +502,35 @@ class InterfaceTest(unittest.TestCase):
             self.check_help(
                     root, root.menubar, 'Signal receiver operator guide'
             )
+            self.subscriber.message_received = False
+            monitor.controller_root.update_tools()
+            self.assertEqual(
+                    root.tools.entrycget('Reset Generator', 'state'), 'disabled'
+            )
+            with patch.object(worker, 'confirm_forced_exit') as confirm, \
+                    patch('receiver.controller.commit.os._exit') as terminate:
+                confirm.return_value = False
+                worker.shutdown()
+                self.assertFalse(worker.closing)
+                terminate.assert_not_called()
+                confirm.return_value = True
+                worker.shutdown()
+                terminate.assert_called_once_with(1)
+            self.subscriber.message_received = True
+            self.subscriber.state = 'CHARGING (5 s)'
+            with patch.object(worker, 'confirm_forced_exit') as confirm:
+                confirm.return_value = False
+                worker.shutdown()
+                self.assertTrue(worker.waiting)
+                worker.shutdown()
+                self.assertFalse(worker.waiting)
+                self.assertFalse(worker.closing)
+            self.subscriber.state = 'IDLE'
+            display.view_commit.configure_commit_panel('waiting')
+            monitor.controller_root.update_tools()
+            self.assertEqual(
+                    root.tools.entrycget('Reset Generator', 'state'), 'normal'
+            )
             panel = display.view_commit
             plot = display.view_plot
             self.assertIsNone(plot.mpl_canvas.toolbar)
@@ -366,6 +548,7 @@ class InterfaceTest(unittest.TestCase):
             self.assertEqual(str(panel.label_progress['anchor']), 'center')
             bar = panel.progressbar_progress
             label = panel.label_progress
+            self.assertEqual(bar.winfo_width(), int(bar['length']))
             self.assertLess(bar.winfo_width(), label.winfo_width())
             self.assertAlmostEqual(
                     bar.winfo_x() + bar.winfo_width() / 2,
@@ -377,7 +560,8 @@ class InterfaceTest(unittest.TestCase):
                     panel.button_commit.winfo_x() +
                     panel.button_commit.winfo_width()
             )
-            self.assertEqual(left, right)
+            self.assertEqual(left, 0)
+            self.assertEqual(right, 40)
             zoom = monitor.controller_plot.zoom()
             zoom.var_min_time.set(12.)
             zoom.var_max_time.set(12.)
@@ -401,6 +585,15 @@ class InterfaceTest(unittest.TestCase):
             zoom.reset()
             zoom.done()
             self.assertEqual(plot.axes.get_xlim(), (-14., 106.))
+            with patch.object(model, 'program', side_effect = OSError), \
+                    patch.object(worker, 'confirm_forced_exit') as confirm, \
+                    self.assertLogs(level = 'ERROR'):
+                confirm.return_value = False
+                worker.shutdown()
+                wait_until(lambda: not worker.busy)
+                confirm.assert_called_once()
+                self.assertFalse(worker.closing)
+                self.assertFalse(worker.zeroed)
             # Simulate a publication that has not yet been polled.
             data = 'BT,I,BP,I\n-14,1,-14,-2\n106,0,106,0\n'
             common.write_text(data)

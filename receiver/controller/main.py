@@ -32,6 +32,7 @@ class Controller:
         self.view = view
         self.model = model
 
+        self.subscriber_failed = False
         self.archive = ThreadPoolExecutor(max_workers = 1)
         self.writes = {}
         self.controller_status = StatusController(
@@ -48,7 +49,9 @@ class Controller:
                 controller_plot = self.controller_plot,
                 allowed = self.programming_allowed,
                 locked = self.in_lockout,
-                reset_generator = self.model.reset_generator
+                listener_available = self.listener_available,
+                reset_generator = self.model.reset_generator,
+                confirm_forced_exit = self.view.view_root.confirm_forced_exit
         )
         self.controller_root = RootController(
                 self.view.view_root, self.controller_commit,
@@ -76,19 +79,19 @@ class Controller:
     def in_lockout(self):
         """Respect the charging lockout for lifecycle uploads as well."""
         status = self.model.model_status
-        if (not TEST_MODE and status.subscriber.last_broadcast is None
-                and not self.controller_commit.closing):
-            return True
-        return (status.get_subscriber_status() and status.get_message_status()
-                and status.lockout_status(status.get_machine_state()))
+        return (not self.listener_available()
+                or status.lockout_status(status.get_machine_state()))
+
+    def listener_available(self):
+        """Require a live subscriber and a received broadcast."""
+        status = self.model.model_status
+        return (status.get_subscriber_status()
+                and status.get_message_status()
+                and (TEST_MODE or status.subscriber.last_broadcast is not None))
 
     def programming_allowed(self):
         """Recheck the PLC lockout immediately before a user request."""
-        status = self.model.model_status
-        return (not self.controller_commit.closing
-                and status.get_subscriber_status()
-                and status.get_message_status()
-                and not status.lockout_status(status.get_machine_state()))
+        return not self.controller_commit.closing and not self.in_lockout()
 
     def monitor_shutdown(self):
         """Report archive errors and wait for zeroing and any pending shot."""
@@ -105,7 +108,8 @@ class Controller:
                     )
         root = self.view.view_root
         if (self.controller_commit.zeroed and not self.writes
-                and self.model.model_shots.pending is None):
+                and self.model.model_shots.pending is None
+                and not self.model.model_shots.confirmed):
             self.view.view_status.after_cancel(self.plc_timer)
             self.view.view_plot.after_cancel(self.file_timer)
             self.archive.shutdown()
@@ -140,20 +144,28 @@ class Controller:
                 future = self.archive.submit(write_shot, shot, demand)
                 self.writes[future] = shot
 
-        if self.controller_commit.waiting:
+        if (self.controller_commit.closing and self.controller_commit.waiting
+                and not self.listener_available()):
+            self.controller_commit.cancel_shutdown()
+            self.controller_commit.locked_exit()
+        if (self.controller_commit.waiting and not self.in_lockout()
+                and not self.controller_commit.prompting):
             self.controller_commit.initialise()
+        self.controller_root.update_tools()
         if self.controller_commit.closing:
             self.plc_timer = self.view.view_status.after(
                     1000, self.async_plc_updates
             )
             return
         self.controller_status.update_status_panel(
-                controller_root = self.controller_root,
                 shot_number=shot_number,
                 machine_state=machine_state,
                 lockout_bool = in_lockout,
-                message_bool = message_received
+                broadcast_missing = subscriber.broadcast_missing
         )
+        if not subscriber.is_alive and not self.subscriber_failed:
+            self.subscriber_failed = True
+            self.controller_root.exit()
         controller = self.controller_commit
         if not controller.busy and not controller.waiting:
             self.view.view_commit.lock_unlock_commit(

@@ -1,8 +1,8 @@
 """Define the user's interactions with the generator interface."""
 
-from tkinter import messagebox
-
 from generator.controller.commit import CommitController
+from generator.controller.plot import PlotController
+from generator.controller.root import RootController
 from generator.controller.status import StatusController
 from generator.controller.templates import TemplateController
 from generator.model.templates import TemplateModel
@@ -24,7 +24,10 @@ class Controller:
         self.view = view
         self.model = model
         view.populate(model)
-        view.root.protocol('WM_DELETE_WINDOW', self.on_closing)
+        self.controller_plot = PlotController(view.view_plot)
+        self.controller_root = RootController(
+                view.view_root, view.notebook_waveforms, self.controller_plot
+        )
         self.controller_commit = CommitController(view, model)
         accept = self.controller_commit.legitimise_candidates
         self.controller_RFP = TemplateController(
@@ -33,16 +36,10 @@ class Controller:
         self.controller_tokamak = TemplateController(
                 view.tokamak_page, TemplateModel.tokamak_arrays, accept
         )
-        self.controller_status = StatusController(view, model.subscriber)
+        self.controller_status = StatusController(
+                view, model.subscriber, self.controller_commit.magnetising.poll
+        )
         self.view.mainloop()
-
-    def on_closing(self):
-        """Terminate the `tkinter` application via the X button."""
-        if messagebox.askokcancel(
-                'Quit',
-                'Close the application?'
-        ):
-            self.view.destroy()
 
 
 # End

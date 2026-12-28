@@ -45,6 +45,28 @@ class ShotTest(unittest.TestCase):
             self.assertIsNone(observe(invalid, self.state))
             self.assertIsNone(observe((2, 'IDLE', 17), self.state))
 
+    def test_listener_loss_after_confirmation(self):
+        observe = self.shots.observe
+        observe((1, 'CHARGING', 0), self.state)
+        observe((1, 'IDLE', 1), self.state)
+        self.assertIsNone(observe((2, 'IDLE', 10), self.state))
+        with patch(
+                'receiver.model.shots.time.monotonic', side_effect = [11, 16]
+        ):
+            self.assertIsNone(observe(None, None))
+            shot, demand = observe(None, None)
+        self.assertEqual(shot, 2)
+        self.assertIsNot(demand, self.state)
+        self.assertIsNone(observe((2, 'IDLE', 17), self.state))
+
+    def test_confirmed_shot_survives_next_charge(self):
+        observe = self.shots.observe
+        observe((1, 'CHARGING', 0), self.state)
+        observe((2, 'IDLE', 1), self.state)
+        observe((2, 'CHARGING', 10), self.state)
+        self.assertEqual(observe((3, 'IDLE', 16), self.state)[0], 2)
+        self.assertEqual(observe((3, 'IDLE', 31), self.state)[0], 3)
+
     def test_unconfirmed_or_no_charge(self):
         self.shots.observe((1, 'IDLE', 0), self.state)
         self.assertIsNone(self.shots.observe((2, 'IDLE', 16), self.state))

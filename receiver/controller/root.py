@@ -1,46 +1,26 @@
-"""
-Controller for the root window and menubar.
-"""
+"""Controller for the root window and menubar."""
 
 from pathlib import Path
-from tkinter import messagebox
 
-from shared.dialogs import show_help
+from shared.root import ApplicationController
 
 
-class RootController:
+class RootController(ApplicationController):
     """Controller for the root `tkinter` window."""
     def __init__(self, view_root, controller_commit, controller_plot):
-        """
-        Args
-        ----
-        view_root (receiver.view.root.RootView):
-            View responsible for creating the root and menubar interfaces.
-        controller_commit (receiver.controller.commit.CommitController):
-            Controller for serialising resets, commits and shutdown.
-        controller_plot (receiver.controller.plot.PlotController):
-            Controller for the displayed time window.
-        """
-        self.view_root = view_root
+        guide = Path(__file__).resolve().parents[1] / 'README.md'
+        super().__init__(view_root, controller_plot, guide)
         self.controller_commit = controller_commit
-
-        self.view_root.file.add_command(
-                label = 'Exit',
-                command = self.exit
-        )
-        self.view_root.view_menu.add_command(
-                label = 'Zoom', command = controller_plot.zoom
-        )
-        self.view_root.tools.add_command(
-                label = 'Reset Generator',
+        view_root.tools.add_command(
+                label = 'Reset Generator', state = 'disabled',
                 command = self.reset
         )
-        self.view_root.help_menu.add_command(
-                label = 'Guide',
-                command = self.help
-        )
+        view_root.tools.configure(postcommand = self.update_tools)
 
-        self.view_root.protocol('WM_DELETE_WINDOW', self.x_to_close)
+    def update_tools(self):
+        """Reflect lockout and programming activity before opening Tools."""
+        state = 'normal' if self.controller_commit.can_reset() else 'disabled'
+        self.view_root.tools.entryconfigure('Reset Generator', state = state)
 
     def exit(self):
         """Request zero demand before terminating the interface."""
@@ -50,15 +30,13 @@ class RootController:
         """Replace the instrument demand with zero waveforms."""
         self.controller_commit.reset()
 
-    def help(self):
-        """Display the signal receiver operator guide."""
-        guide = Path(__file__).resolve().parents[1] / 'README.md'
-        return show_help(self.view_root, guide)
-
     def x_to_close(self):
-        """Prompt the user to close the receiver application."""
-        if messagebox.askyesno('Quit', 'Close the application?'):
+        """Avoid a second prompt if shutdown needs explicit confirmation."""
+        if (self.controller_commit.closing
+                or not self.controller_commit.listener_available()):
             self.exit()
+        else:
+            super().x_to_close()
 
 
 # End

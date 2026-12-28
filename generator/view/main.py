@@ -1,29 +1,26 @@
 """Main view -- initialises the full generator UI."""
 
-import tkinter as tk
-
 import matplotlib as mpl
 
 from constants import ConstantsGenerator
 from generator.view import plot
 from generator.view.commit import (
-        ButtonPanel, CommitView, FieldEntries
+        ButtonPanel, CommitView, FieldEntries, MagnetisingView
 )
-from generator.view.menu import MenuBar
 from generator.view.rfp import RFP
-from generator.view.status import StatusView
+from generator.view.root import RootView
 from generator.view.tokamak import Tokamak
 from shared import cosmetics
-from shared.config import TEST_MODE
+from shared.status import StatusView
 
 
 class View:
     """Canonical view for the generator application."""
     def __init__(self):
         """Initialise the root window and global widget styles."""
-        self.root = tk.Tk()
         self.constants = ConstantsGenerator
-        self.cosmetics = cosmetics.Styler(self.constants.COLORS)
+        self.view_root = RootView()
+        self.cosmetics = self.view_root.custom_theme
         mpl.rcParams.update(self.constants.MPL_PARAMS)
         mpl.rcParams.update({
                 'font.size': 15, 'axes.labelsize': 15, 'axes.titlesize': 15
@@ -38,7 +35,7 @@ class View:
 
     def mainloop(self):
         """Commence the `tkinter` main thread."""
-        self.root.mainloop()
+        self.view_root.mainloop()
 
     def init_controls(self):
         """Place the editor between the templates and Commit."""
@@ -48,19 +45,20 @@ class View:
                 row = 2, column = 0, padx = 10, sticky = 'ew'
         )
         panel.grid_columnconfigure(0, weight = 1)
+        self.magnetising = MagnetisingView(panel, self.cosmetics)
         self.frame_field_entries = cosmetics.Frame(
                 panel, style = 'Primary.TFrame',
-                row = 0, column = 0, pady = 2, sticky = 'ew'
+                row = 1, column = 0, pady = 2, sticky = 'ew'
         )
-        self.label_notice = cosmetics.Label(
+        self.label_notice = cosmetics.Notice(
                 panel, text = '', style = 'Primary.Warning.TLabel',
                 anchor = 'center', justify = 'center', padx = 5,
                 wraplength = 360,
-                row = 1, column = 0, sticky = 'we'
+                row = 2, column = 0, sticky = 'we'
         )
         self.frame_button_panel = cosmetics.Frame(
                 panel, style = 'Primary.TFrame',
-                row = 2, column = 0, padx = 5, pady = (2, separator_gap)
+                row = 3, column = 0, padx = 5, pady = (2, separator_gap)
         )
         self.commit_separator = cosmetics.Separator(
                 self.frame_right, orient = 'horizontal',
@@ -95,15 +93,9 @@ class View:
 
     def init_root(self):
         """Populate the root window with `tkinter` widgets."""
-        self.root.wm_title(
-                'PPS Signal Generator' + (' [TEST]' if TEST_MODE else '')
-        )
-        self.root.configure(bg = self.cosmetics.colors['primary bg'])
-        self.root.resizable(True, True)
-
         ### Containers ###
         self.frame_root = cosmetics.Frame(
-                self.root, style = 'Primary.TFrame',
+                self.view_root, style = 'Primary.TFrame',
                 row = 0, column = 0, sticky = 'nsew'
         )
         self.frame_left = cosmetics.Frame(
@@ -115,7 +107,7 @@ class View:
                 row = 0, column = 1, sticky = 'nsew'
         )
 
-        self.labelframe_machine_status = cosmetics.LabelFrame(
+        self.view_status = StatusView(
                 self.frame_left, text = 'MST Status',
                 labelanchor = 'nw', style = 'Secondary.TLabelframe',
                 row = 0, column = 0, padx = 10, pady = (10, 5),
@@ -123,7 +115,7 @@ class View:
         )
 
         for column in (0, 1):
-            self.labelframe_machine_status.grid_columnconfigure(
+            self.view_status.grid_columnconfigure(
                     column, weight = 3
             )
 
@@ -136,10 +128,10 @@ class View:
         self.init_controls()
 
         ### Populators ###
-        self.magnetics_plot = plot.PlotView(
+        self.view_plot = plot.PlotView(
                 self, self.frame_magnetics_plot
         )
-        self.commit_panel = CommitView(
+        self.view_commit = CommitView(
                 self, self.frame_commit_panel
         )
         self.button_panel = ButtonPanel(
@@ -151,22 +143,19 @@ class View:
         self.tokamak_page = Tokamak(
                 self, self.frame_tokamak
         )
-        self.menubar = MenuBar(self)
 
     def init_states(self):
         """Initialise the plot, field entries and machine status."""
-        self.magnetics_plot.update_plot()  # create first draw of plots
+        self.view_plot.update_plot()  # create first draw of plots
 
         self.field_entries = FieldEntries(
                 self, self.frame_field_entries
         )
-        self.status_display = StatusView(
-                self, self.labelframe_machine_status
-        )
 
     def set_grid_weights(self):
         """Set `grid` weights to specified cells of the root window."""
-        for frame in (self.root, self.frame_root, self.frame_magnetics_plot):
+        frames = (self.view_root, self.frame_root, self.frame_magnetics_plot)
+        for frame in frames:
             frame.grid_rowconfigure(0, weight = 1)
             frame.grid_columnconfigure(0, weight = 1)
         for frame in (self.frame_left, self.frame_right):
@@ -176,7 +165,7 @@ class View:
 
     def destroy(self):
         """End the `tkinter` graphical interface."""
-        self.root.destroy()
+        self.view_root.destroy()
 
 
 # End

@@ -4,10 +4,9 @@ import tkinter as tk
 from tkinter import messagebox
 from tkinter.scrolledtext import ScrolledText
 
-import numpy as np
-
 from constants import ConstantsShared
 from shared import cosmetics
+from shared.validation import Validation, watch
 
 
 def show_help(root, guide):
@@ -86,6 +85,7 @@ class ZoomDialog:
         )
         self.var_min_time = tk.StringVar(self.popup)
         self.var_max_time = tk.StringVar(self.popup)
+        self.entries = []
         for column, label, variable in (
                 (0, 'Time window (ms):', self.var_min_time),
                 (2, 'to', self.var_max_time)
@@ -94,11 +94,13 @@ class ZoomDialog:
                     fields, text = label, style = 'Secondary.TLabel',
                     row = 0, column = column, padx = 5
             )
-            cosmetics.FloatValidatedEntry(
-                    fields, textvariable = variable, width = 6,
+            entry = cosmetics.FloatValidatedEntry(
+                    fields, textvariable = variable, width = 5,
                     row = 0, column = column + 1, padx = 5, pady = 5
             )
-        self.notice = cosmetics.Label(
+            self.entries.append(entry)
+            watch(entry, self.validate_fields)
+        self.notice = cosmetics.Notice(
                 panel, text = '', style = 'Secondary.Danger.TLabel',
                 row = 1, column = 0, pady = 2
         )
@@ -111,10 +113,12 @@ class ZoomDialog:
                 ('Done', self.done, 'Solid.Primary.TButton')
         )
         for column, (label, command, style) in enumerate(actions):
-            cosmetics.Button(
+            button = cosmetics.Button(
                     buttons, text = label, command = command, style = style,
                     row = 0, column = column, padx = 10, pady = 5
             )
+            if label == 'Done':
+                self.button_done = button
         self.popup.bind('<Return>', lambda event: self.done())
         self.popup.bind('<Escape>', lambda event: self.cancel())
         self.reset()
@@ -124,30 +128,27 @@ class ZoomDialog:
         start, stop = ConstantsShared.TIME_INTERVAL
         self.var_min_time.set(start)
         self.var_max_time.set(stop)
-        self.notice.configure(text = '')
+        self.validate_fields()
 
     def cancel(self):
         """Close without changing the plot."""
         self.popup.destroy()
 
+    def validate_fields(self, event = None, editing = False):
+        """Round and check both times without changing the plot."""
+        check = Validation(event, editing)
+        start, stop = [check.time(entry) for entry in self.entries]
+        if start is not None and start == stop:
+            check.reject('Choose two distinct times.', *self.entries)
+        if check.show(self.notice, self.button_done):
+            return tuple(sorted((start, stop)))
+
     def done(self):
-        """Validate both limits before redrawing the plot."""
-        minimum, maximum = ConstantsShared.TIME_INTERVAL
-        try:
-            start, stop = sorted(
-                    np.round(float(var.get()), ConstantsShared.TIME_DECIMALS)
-                    for var in (self.var_min_time, self.var_max_time)
-            )
-        except ValueError:
-            self.notice.configure(text = 'Enter two numeric times.')
-            return
-        if not minimum <= start < stop <= maximum:
-            self.notice.configure(
-                    text = f'Use two times in [{minimum}, {maximum}] ms.'
-            )
-            return
-        self.apply_window((start, stop))
-        self.popup.destroy()
+        """Redraw only after both times have been validated."""
+        limits = self.validate_fields()
+        if limits is not None:
+            self.apply_window(limits)
+            self.popup.destroy()
 
 
 def grab_when_visible(dialog):

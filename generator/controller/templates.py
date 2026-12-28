@@ -10,10 +10,11 @@ from generator.model.templates import (
         TemplateModel,
 )
 from generator.model.validators import (
-        full_limits_validator, full_order_validator
+        full_limits_validator, full_order_validator, template_errors
 )
 from generator.view import validators
 from generator.view.operations import OscillationDialog
+from shared.validation import Validation
 
 
 class TemplateController:
@@ -38,12 +39,37 @@ class TemplateController:
         except (ValueError, OSError) as error:
             self.history = []
             messagebox.showerror(f'{page.mode} preview history', str(error))
+        variables = {
+                str(getattr(page, name)): name for name in page.parameters
+                if name.startswith('var_')
+        }
+        self.entries = {}
+        self.initial = {}
+        for entry in page.entry_list:
+            name = variables[str(entry['textvariable'])]
+            self.entries[name] = entry
+            self.initial[name] = float(entry.get())
+            entry.bind('<FocusOut>', self.validate_fields)
+        if page.mode == 'RFP':
+            page.checkbutton_F_ramp.command = self.update_ramp
+            page.checkbutton_reversal_time.command = self.update_reversal
         page.button_preview.configure(command = self.preview_waveforms)
         page.button_clear.configure(command = self.clear_changes)
         page.button_previous.configure(command = lambda: self.restore(1))
         for event in ('<Button-1>', '<Return>', '<space>'):
             page.settings_link.bind(event, self.open_settings)
         self.update_buttons()
+
+    def update_reversal(self):
+        """Recheck timing when restoring the empirical reversal time."""
+        self.page.check_reversal_time()
+        if self.page.checkbutton_reversal_time.state:
+            self.validate_fields()
+
+    def update_ramp(self):
+        """Recheck the active timing constraints when Ramp F changes."""
+        self.page.check_F_ramp()
+        self.validate_fields()
 
     def update_buttons(self):
         """Enable history controls only for available previews."""
@@ -76,34 +102,51 @@ class TemplateController:
             page.checkbutton_F_ramp.state = values['checkbutton_F_ramp']
         self.settings = snapshot.get('settings', operations.defaults(page.mode))
         page.checkbutton_oscillations.state = snapshot['enabled']
-        validators.override_entry_validations(page.entry_list)
+        validators.clear_feedback(page)
 
     def open_settings(self, event = None):
         """Open this tab's independent oscillation settings."""
+        stop = (self.page.var_flattop_end if self.page.mode == 'RFP'
+                else self.page.var_BP_flattop_end)
+        try:
+            ramp_down = stop.get()
+        except (tk.TclError, ValueError):
+            ramp_down = None
         return OscillationDialog(
-                self.page.view.root, self.page.mode, self.settings,
-                self.apply_settings
+                self.page.view.view_root, self.page.mode, self.settings,
+                self.apply_settings, ramp_down
         )
 
     def apply_settings(self, settings, preview = False):
         """Check combined demand before accepting oscillation settings."""
-        self.build(self.parameters(), settings)
+        values = self.validate_fields()
+        if values is None:
+            raise ValueError(self.page.label_notice['text'])
+        self.build(values, settings)
         if not preview:
             self.settings = settings
 
-    def parameters(self):
-        """Read all entries and toggles for a single template."""
+    def validate_fields(self, event = None):
+        """Show independent input and timing errors together."""
+        check = Validation(event)
         values = {}
+        for name, entry in self.entries.items():
+            if entry.instate(['disabled']):
+                # Inactive controls must not trap the operator in an error.
+                entry.configure(style = 'Valid.TEntry')
+                if not entry.get() or (entry.get() in ('-', '.', '-.')):
+                    entry.replace_value(self.initial[name])
+            values[name] = check.number(entry, entry.digits)
         for name in self.page.parameters:
-            control = getattr(self.page, name)
             if name.startswith('checkbutton_'):
-                values[name] = control.state
-            else:
-                try:
-                    values[name] = control.get()
-                except tk.TclError as error:
-                    raise ValueError('Check the template entries.') from error
-        return values
+                values[name] = getattr(self.page, name).state
+        for message, names in template_errors(values):
+            check.reject(message, *(self.entries[name] for name in names))
+        valid = check.show(self.page.label_notice)
+        self.page.button_preview.configure(
+                state = 'normal' if valid else 'disabled'
+        )
+        return values if valid else None
 
     def build(self, values, settings):
         """Validate background points before optional interpolation."""
@@ -119,19 +162,21 @@ class TemplateController:
 
     def preview_waveforms(self):
         """Send valid waveforms to the editor and remember this preview."""
-        outcome = validators.entry_validator(self.page.entry_list)
-        if outcome != 'success':
-            validators.validation_error_popup(self.page.view, outcome)
+        values = self.validate_fields()
+        if values is None:
             return
         enabled = self.page.checkbutton_oscillations.state
         try:
-            values = self.parameters()
             waves = self.build(values, self.settings if enabled else None)
         except ValueError as error:
-            messagebox.showerror('Invalid template settings', str(error))
+            self.page.label_notice.configure(text = str(error))
             return
 
-        self.accept(*waves)
+        stop = 'var_flattop_end' if self.page.mode == 'RFP' else (
+                'var_BP_flattop_end'
+        )
+        interval = (TemplateModel.BP_FLATTOP_START, values[stop])
+        self.accept(*waves, interval = interval)
         snapshot = dict(
                 values = values, enabled = enabled, settings = self.settings
         )

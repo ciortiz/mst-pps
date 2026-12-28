@@ -3,8 +3,9 @@
 ## What happens when I start the receiver?
 
 Check the title. [TEST] uses simulated status and local files. It makes
-no instrument connections or MST tree writes. Live startup programs
-zero demand on both channels using the PPS settings. Start the receiver
+no instrument connections or MST tree writes. Live startup waits for
+PLC data and the end of any charging lockout, then programs zero demand
+on both channels using the PPS settings. Start the receiver
 before the first waveform publication. It treats the file already present
 at startup as its baseline.
 
@@ -20,8 +21,9 @@ show different candidate waveforms. Read BT on the left axis and BP on
 the right, both in primary kA.
 
 2. Check both channels and the time window. View -> Zoom lets you enter
-two times in ms. Choose Done to apply. Choose Reset and then Done to
-restore -14 to 106 ms. Zoom only affects the display.
+two times in either order. Each rounds to 0.1 ms when you leave the
+entry. Use distinct times after rounding. Choose Done to apply or Reset
+and then Done to restore -14 to 106 ms. Zoom only affects the display.
 
 3. Choose Commit to upload both channels. Wait for "Upload complete!"
 and a filled green bar. Check that the displayed demand is the one you
@@ -32,7 +34,8 @@ verify the physical output or detect changes made at the front panel.
 
 Commit is unavailable during an upload, without a working PLC broadcast,
 or during the final 15 s of charging. Check the status panel. Wait for
-valid status and an available candidate before trying again.
+valid status and an available candidate before trying again. Reset
+Generator is disabled during lockout, programming and shutdown.
 
 ## How do I restore the PPS settings?
 
@@ -49,10 +52,15 @@ reuse the same waveforms.
 ## What happens after a shot?
 
 In live mode the receiver records the shot number during charging and
-freezes the confirmed demand when charging ends. The first valid broadcast
-at least 15 s later must carry a different positive shot number. An abort
-with no number change, invalid status, a new charge during the wait or
-unconfirmed demand prevents recording.
+freezes the confirmed demand when charging ends. The receiver needs a
+different positive shot number from LabVIEW to confirm the shot. It
+writes the frozen demand once the shot is confirmed and at least 15 s
+have elapsed since charging ended.
+
+If the listener drops out before confirmation, the receiver skips that
+shot. Reconnecting does not restore it. Once confirmed, the shot remains
+queued even if the listener drops out or another charge begins. Writes
+already in progress continue.
 
 MDSplus receives the interpolated BT and BP primary demands in A on a
 time axis in s. These are requested currents before voltage conversion
@@ -65,7 +73,10 @@ writes are independent and the receiver does not retry automatically.
 Choose File -> Exit or close the window and confirm. Leave the receiver
 running while it finishes any active upload, programs zero demand and
 waits for pending shot checks and writes. A known lockout delays zeroing.
-If zeroing fails, retry or cancel shutdown to inspect the instrument.
-A forced shutdown or loss of power can leave the last demand on the
-instrument and discard pending shot records. Check the instrument and
-the shot records before resuming operation.
+If PLC data are unavailable or zeroing fails, Cancel keeps the receiver
+open. Check the listener and instrument, then choose Exit again to retry.
+
+If shutdown stalls, choose Exit again to see the shutdown options.
+Quit anyway ends the process immediately. It can leave the generator
+active and discard pending shot records. After a forced shutdown or
+power loss, check the instrument and shot records before resuming.

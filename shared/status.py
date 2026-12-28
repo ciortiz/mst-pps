@@ -89,14 +89,12 @@ class StatusView(LabelFrame):
     def _alert_no_multicast(self):
         """Notify the user that the PLC-LabVIEW multicast is missing."""
         messagebox.showerror(
-                'Error -- Multicast Missing',
-                'Unable to retrieve PLC data. Ensure that the operator-'
-                'LabVIEW program and local multicast access on Eos are'
-                ' running so that messages are pushed.\n\nWaveforms cannot'
-                ' be committed until the multicast is recovered.'
+                'PLC broadcast unavailable',
+                'No PLC data received. Check the LabVIEW listener and '
+                'network connection. Commit is locked until data resume.'
         )
 
-    def lockout_alert(self, lockout_bool, message_received):
+    def lockout_alert(self, lockout_bool, broadcast_missing):
         """
         Define cosmetic procedures for the status panel that follow when
         un/locking the main interface.
@@ -106,25 +104,24 @@ class StatusView(LabelFrame):
         lockout_bool (bool):
             Flag denoting whether the machine state is within the lockout
             period.
-        message_received (bool):
-            Flag denoting whether messages are being received from the
-            PLC-LabVIEW multicast.
+        broadcast_missing (bool):
+            True once the subscriber has missed three consecutive polls.
         """
         self._configure_state_label(lockout_bool)
 
-        if not message_received:
+        if broadcast_missing:
             self._alert_no_multicast()
         else:
             # Reset flag so the method can run again on a separate issue
             StatusView._alert_no_multicast.reset(self)
 
+    @RunOnce
     def alert_subscriber_crashed(self):
         """Notify the user that the subscriber has unexpectedly closed."""
         messagebox.showerror(
-                'Fatal Error -- Subscriber Crashed',
-                'The subscriber to the PLC-LabVIEW multicast has'
-                ' unexpectedly closed and cannot be automatically'
-                ' recovered, and so the program will now be terminated.'
+                'PLC subscriber stopped',
+                'The PLC subscriber stopped unexpectedly. Restart the '
+                'application to reconnect.'
         )
 
     def update_dynamic_labels(self, shot_number, machine_state):

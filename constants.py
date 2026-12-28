@@ -112,6 +112,10 @@ class ConstantsShared:
 
 class ConstantsGenerator(ConstantsShared):
     """Constants specific to the signal generator."""
+    TREE_NAME = 'MST'
+    MAGNETISING_NODE = r'\mraw_ops::mag_cur_rogow_r'
+    MAGNETISING_SCALE = -6.0  # primary kA per raw unit
+
     # ... filepaths
     SAVE_DIR = str(config.DATA / 'generator_files/saved') + '/'
     RFP_PREV_DIR = str(config.DATA / 'generator_files/previous/rfp') + '/'

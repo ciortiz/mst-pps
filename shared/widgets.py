@@ -43,6 +43,23 @@ class Label(GridWidget, ttk.Label):
     focus_on_click = True
 
 
+class Notice(Label):
+    """Reserve space for validation feedback only while it is visible."""
+    def __init__(self, master, **kwargs):
+        super().__init__(master, **kwargs)
+        if not self['text']:
+            self.grid_remove()
+
+    def configure(self, cnf = None, **kwargs):
+        result = super().configure(cnf, **kwargs)
+        if 'text' in kwargs:
+            if kwargs['text']:
+                self.grid()
+            else:
+                self.grid_remove()
+        return result
+
+
 class Notebook(GridWidget, ttk.Notebook):
     """Custom `ttk.Notebook` with grid management."""
     focus_on_click = True
@@ -80,7 +97,6 @@ class FloatValidatedEntry(ttk.Entry):
             `ttk.Entry`.
         """
         self.is_absolute = is_absolute
-        self.is_validated = True  # track additional needs for validation
 
         # Extract `grid`-related args and apply the `grid` method
         grid_args = {key: kwargs.pop(key) for key in [
@@ -91,6 +107,15 @@ class FloatValidatedEntry(ttk.Entry):
 
         vcmd = (self.register(self.float_validator), '%P')
         self.configure(validate = 'key', validatecommand = vcmd)
+
+    def replace_value(self, value):
+        """Update the displayed number, including any linked Tk variable."""
+        variable = self.cget('textvariable')
+        if variable:
+            self.setvar(str(variable), value)
+        else:
+            self.delete(0, 'end')
+            self.insert(0, str(value))
 
     def float_validator(self, proposal):
         """
@@ -106,19 +131,12 @@ class FloatValidatedEntry(ttk.Entry):
         bool:
             True if the entry value is float-able, otherwise false.
 
-        Notes
-        -----
-        Successful validation implies changes to the entry value, and so
-            `is_validated` is set to `False` preemptively should subclasses
-            benefit from a notifier flagging additional validation needs.
         """
         # Allow symbols associated with numbers
         if proposal in ['', '.']:
-            self.is_validated = False
             return True
         if proposal in ['-', '-.']:
             if not self.is_absolute:
-                self.is_validated = False
                 return True
             return False
 
@@ -131,7 +149,6 @@ class FloatValidatedEntry(ttk.Entry):
             float_proposal = float(proposal)
             if float_proposal < 0 and self.is_absolute:
                 return False
-            self.is_validated = False
             return True
         except ValueError:
             return False

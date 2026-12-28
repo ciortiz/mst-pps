@@ -11,8 +11,6 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 import numpy as np
 
-from shared.dialogs import ZoomDialog
-
 
 class PlotType(Enum):
     """
@@ -41,6 +39,7 @@ class PlotView:
             Parent widget.
         """
         self.view = view
+        self.root = view.view_root
         self.colors = view.cosmetics.colors
         self.constants = view.constants
         self.show_plot = {PlotType.bt_wave: True, PlotType.bp_wave: True}
@@ -211,30 +210,6 @@ class PlotView:
         ]
         self.generate_axes(active_plots)
         self.mpl_canvas.draw()
-
-
-class ZoomControls(ZoomDialog):
-    """Time-window controls for the signal generator plots."""
-    def __init__(self, view, magnetics_plot):
-        """
-        Args
-        ----
-        view (generator.view.main.View):
-            Generator interface containing the parent window.
-        magnetics_plot (PlotView):
-            Plot to redraw when the time window changes.
-        """
-        self.magnetics_plot = magnetics_plot
-        super().__init__(view.root, self.set_window)
-
-    def cancel(self):
-        """Leave the displayed time window unchanged."""
-        self.popup.destroy()
-
-    def set_window(self, limits):
-        """Redraw the selected fields over the specified interval in ms."""
-        self.magnetics_plot.x_limit = limits
-        self.magnetics_plot.update_plot()
 
 
 # End

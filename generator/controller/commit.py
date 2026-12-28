@@ -8,6 +8,7 @@ from tkinter import messagebox
 import numpy as np
 
 from generator.controller import files
+from generator.controller.magnetising import MagnetisingController
 from generator.model.operations import arithmetic
 from generator.view import validators
 from generator.view.operations import ArithmeticDialog
@@ -29,31 +30,32 @@ class CommitController:
         """
         self.view = view
         self.model = model
-        menu = view.menubar
+        menu = view.view_root
         menu.file.entryconfigure('Load', command = self.load_file)
         menu.file.entryconfigure('Save', command = self.save_file)
         menu.operate.entryconfigure('Arithmetic', command = self.arithmetic)
         menu.operate.entryconfigure(
                 'Zero waveforms', command = self.zero_waveforms
         )
-        view.commit_panel.button_commit.configure(
+        view.view_commit.button_commit.configure(
                 command = self.commit_candidates
         )
         buttons = view.button_panel
         buttons.button_clear.configure(command = self.clear_candidates)
         buttons.button_revert.configure(command = self.revert_candidates)
         self.texts = view.field_entries.text_list
+        self.magnetising = MagnetisingController(self)
         for text in self.texts:
             text.bind('<<Modified>>', self.on_edit)
             text.bind('<FocusOut>', self.update_candidates, add = '+')
-        view.commit_panel.button_commit.bind(
+        view.view_commit.button_commit.bind(
                 '<ButtonPress-1>', self.focus_editor_out
         )
 
     def focus_editor_out(self, event):
         """Let a click leave the editor, without submitting unreviewed edits."""
-        if self.view.root.focus_get() in self.texts:
-            self.view.root.focus_set()
+        if self.view.view_root.focus_get() in self.texts:
+            self.view.view_root.focus_set()
             if not all(text.is_updated for text in self.texts):
                 return 'break'
 
@@ -63,7 +65,7 @@ class CommitController:
         if not text.edit_modified():
             return
         text.edit_modified(False)
-        self.view.commit_panel.sync_commit_state()
+        self.view.view_commit.sync_commit_state()
         if not text.is_updated:
             self.view.label_notice.configure(
                     text = validators.UPDATE_WARNING_LABEL,
@@ -79,17 +81,17 @@ class CommitController:
     def save_file(self):
         """Locally save waveforms."""
         if not all(text.is_updated for text in self.texts):
-            self.view.root.focus_set()
-            self.view.root.after_idle(files.save_local, self.view)
+            self.view.view_root.focus_set()
+            self.view.view_root.after_idle(files.save_local, self.view)
             return
         files.save_local(self.view)
 
     def arithmetic(self):
         """Validate pending text edits before opening the arithmetic dialog."""
-        self.view.root.focus_set()
+        self.view.view_root.focus_set()
         self.update_candidates()
         if all(text.is_updated for text in self.texts):
-            ArithmeticDialog(self.view.root, self.apply_arithmetic)
+            ArithmeticDialog(self.view.view_root, self.apply_arithmetic)
 
     def apply_arithmetic(self, values, preview = False):
         """Check the operation and replace only the selected candidate."""
@@ -137,7 +139,7 @@ class CommitController:
                 'order failure': validators.ORDER_ERROR_LABEL,
                 'limits failure': validators.LIMITS_ERROR_LABEL
         }
-        outcomes = {text.validation for text in self.texts}
+        outcomes = {code for text in self.texts for code in text.errors}
         errors = [
                 label for code, label in messages.items() if code in outcomes
         ]
@@ -145,7 +147,7 @@ class CommitController:
             self.view.label_notice.configure(
                     text = '\n'.join(errors), style = 'Primary.Danger.TLabel'
             )
-            self.view.commit_panel.button_commit.configure(state = 'disabled')
+            self.view.view_commit.button_commit.configure(state = 'disabled')
             return None
         return arrays
 
@@ -153,7 +155,8 @@ class CommitController:
             self,
             BT_arr,
             BP_arr,
-            commit_is_needed = True
+            commit_is_needed = True,
+            interval = None
     ):
         """
         Redefine temporary-state variables and make the interface respond
@@ -167,18 +170,25 @@ class CommitController:
             BP-field waveform.
         commit_is_needed (bool):
             Specifies whether a commit is needed.
+        interval (tuple or None):
+            Known plasma flat-top in ms for this BP waveform.
         """
+        changed = not np.array_equal(BP_arr, self.model.temp_state.bp_wave)
         self.model.temp_state.bt_wave = BT_arr
         self.model.temp_state.bp_wave = BP_arr
 
         self.model.commit_is_needed = commit_is_needed
+        if not commit_is_needed:
+            interval = self.magnetising.committed_interval
+        if changed or interval is not None or not commit_is_needed:
+            self.magnetising.set_interval(interval)
         self.view.field_entries.reload_field_entries()
-        self.view.magnetics_plot.update_plot()
-        self.view.commit_panel.sync_commit_state()
+        self.view.view_plot.update_plot()
+        self.view.view_commit.sync_commit_state()
 
     def commit_candidates(self):
         """Only publish the exact validated pair currently on the plot."""
-        panel = self.view.commit_panel
+        panel = self.view.view_commit
         panel.sync_commit_state()
         if panel.button_commit.instate(['disabled']):
             return
@@ -191,10 +201,14 @@ class CommitController:
             self.legitimise_candidates(*arrays)
             return
 
+        self.magnetising.validate()
+        if not self.view.magnetising.valid:
+            return
+        baseline = self.magnetising.shot()
         panel.busy = True
         panel.sync_commit_state()
         progress = ProgressDialog(
-                self.view.root, 'PPS Signal Generator',
+                self.view.view_root, 'PPS Signal Generator',
                 'Committing waveforms...'
         )
         with ThreadPoolExecutor(max_workers = 1) as worker:
@@ -207,7 +221,8 @@ class CommitController:
                     progress.destroy()
                 else:
                     self.model.commit_is_needed = False
-                    self.view.magnetics_plot.update_plot()
+                    self.magnetising.published(baseline)
+                    self.view.view_plot.update_plot()
                     progress.complete('Waveforms committed')
 
             progress.after(150, monitor)

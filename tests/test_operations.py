@@ -38,11 +38,30 @@ class OperationTest(unittest.TestCase):
                 [1, -1] * 5
         )
 
+    def test_F_range(self):
+        for ip in (-528., 200., 350.):
+            low, high = TemplateModel.F_limits(ip, 280.)
+            for F, allowed in (
+                    (low, True), (high, True), (low - .01, False),
+                    (high + .001, False)
+            ):
+                model = TemplateModel(dict(
+                        var_plasma_current = ip, var_toroidal_field = 280.,
+                        var_reversal_parameter = F
+                ))
+                self.assertEqual(abs(model.F_to_ITpri()) <= 26.4, allowed)
+
     def test_sweep(self):
         actual = self.signal(low = 0., high = 4000., initial = 0., final = 2.)
         t = np.arange(10) / 10
         expected = 2 * t * np.sin(4 * np.pi * t ** 2)
         np.testing.assert_allclose(actual, expected, atol = .000005)
+
+    def test_nyquist(self):
+        zero = self.signal(low = 5000., high = 5000.)
+        np.testing.assert_allclose(zero, 0., atol = 1e-10)
+        with self.assertRaisesRegex(ValueError, 'phase'):
+            self.signal(phase = 2.01)
 
     def test_triangle(self):
         np.testing.assert_allclose(
@@ -86,6 +105,9 @@ class OperationTest(unittest.TestCase):
                 ('Add', 3.), ('Subtract', -1.), ('Multiply', 2.), ('Divide', .5)
         ):
             wave = arithmetic(self.wave, operation, 'BP', 2., 10., 11.)
+            np.testing.assert_array_equal(
+                    wave, arithmetic(self.wave, operation, 'BP', 2., 11., 10.)
+            )
             samples = dict(wave)
             self.assertEqual(samples[10.], expected)
             self.assertAlmostEqual(samples[9.9], .99)
@@ -94,7 +116,7 @@ class OperationTest(unittest.TestCase):
             np.testing.assert_array_equal(wave[[0, -1]], self.wave)
         for operation, value, start, stop in (
                 ('Divide', 0, 0, 1), ('Add', 100, 0, 1),
-                ('Add', 1, 3, 2), ('Subtract', 1, -15, 1)
+                ('Subtract', 1, -15, 1)
         ):
             with self.assertRaises(ValueError):
                 arithmetic(self.wave, operation, 'BT', value, start, stop)

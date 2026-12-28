@@ -6,7 +6,6 @@ PPS signal generator.
 
 import tkinter as tk
 
-from generator.model.templates import TemplateModel
 from generator.view import widgets
 from shared import cosmetics
 
@@ -46,10 +45,6 @@ class TemplateWaveformsPage:
                 master, style = 'Secondary.TFrame',
                 row = 1, column = 0, pady = 1, sticky = 'n'
         )
-        self.frame_notice = cosmetics.Frame(
-                master, style = 'Secondary.TFrame',
-                row = 2, column = 0, pady = 1, sticky = 'n'
-        )
         self.frame_buttons = cosmetics.Frame(
                 master, style = 'Secondary.TFrame',
                 row = 3, column = 0, pady = 1, sticky = 'n'
@@ -80,11 +75,12 @@ class TemplateWaveformsPage:
         )
 
         # Labels
-        self.label_notice = cosmetics.Label(
-                self.frame_notice,
+        self.label_notice = cosmetics.Notice(
+                master, wraplength = 355,
                 text = '',
                 style = 'Secondary.Danger.TLabel',
-                row = 0, column = 0, sticky = 'we'
+                row = 2, column = 0, sticky = 'we', pady = 2,
+                anchor = 'center', justify = 'center'
         )
 
         # Buttons
@@ -126,6 +122,20 @@ class TemplateWaveformsPage:
                 row = 0, column = 1, padx = 6
         )
 
+        colors = self.view.cosmetics.colors
+        self.settings_link.bind(
+                '<Enter>', lambda event: self.settings_link.configure(
+                        background = colors['primary highlight'],
+                        foreground = colors['primary fg']
+                )
+        )
+        self.settings_link.bind(
+                '<Leave>', lambda event: self.settings_link.configure(
+                        background = colors['secondary bg'],
+                        foreground = colors['primary']
+                )
+        )
+
     def _custom_entry(
             self,
             entry_widget,
@@ -133,7 +143,6 @@ class TemplateWaveformsPage:
             textvariable,
             row,
             column,
-            converter = None,
             is_absolute = False,
             padx = (3, 5),
             pady = 5,
@@ -154,9 +163,6 @@ class TemplateWaveformsPage:
             Row placement within the master's grid.
         column (int):
             Column placement within the master's grid.
-        converter (callable):
-            Callable expression that converts the entry value into standard
-            signal-generator units.
         is_absolute (bool):
             Flag identifying the entry value as an expected absolute value
             (`True`) or not (`False`).
@@ -174,11 +180,6 @@ class TemplateWaveformsPage:
         """
         entry_widget = entry_widget(
                 master,
-                constants = self.constants,
-                bound_list = self.entry_list,
-                bound_label = self.label_notice,
-                bound_button = self.button_preview,
-                converter=converter,
                 is_absolute=is_absolute,
                 textvariable=textvariable,
                 row=row, column=column, padx=padx, pady=pady, sticky=sticky
@@ -279,18 +280,6 @@ class TemplateWaveformsPage:
                 self.var_bias_amplitude, row = 1, column = 1, is_absolute = True
         )
         self.entry_list.append(self.entry_bias_amplitude)
-
-    def IP_to_IPpri(self):
-        """Convert the plasma-current entry for limits validation."""
-        return TemplateModel({
-                'var_plasma_current': self.var_plasma_current.get()
-        }).IP_to_IPpri()
-
-    def BTW_to_ITpri(self):
-        """Convert the toroidal-field entry for limits validation."""
-        return TemplateModel({
-                'var_toroidal_field': self.var_toroidal_field.get()
-        }).BTW_to_ITpri()
 
 
 # End

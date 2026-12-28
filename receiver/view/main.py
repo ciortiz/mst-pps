@@ -5,7 +5,7 @@ Main view -- initialises the full receiver UI.
 from receiver.view.commit import CommitView
 from receiver.view.plot import PlotView
 from receiver.view.root import RootView
-from receiver.view.status import StatusView
+from shared.status import StatusView
 
 
 class View:

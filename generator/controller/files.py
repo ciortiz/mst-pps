@@ -22,7 +22,7 @@ def load_local(view, accept):
             initialdir = view.constants.SAVE_DIR,
             title = 'Load Waveforms',
             filetypes = [('CSV Files', '*.csv')],
-            parent = view.root
+            parent = view.view_root
     )
 
     if not file_path:
@@ -85,7 +85,7 @@ def save_local(view):
             title = 'Save Candidate Waveforms',
             defaultextension = '.csv',
             filetypes = [('CSV Files', '*.csv')],
-            parent = view.root
+            parent = view.view_root
     )
 
     if not file_path:

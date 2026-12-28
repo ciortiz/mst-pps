@@ -48,8 +48,9 @@ class ValidatedText(Text):
     def focus_out_validator(self):
         """Parse the live contents and check order and bounds after rounding."""
         array = self.view.model.str_to_array(self.get('1.0', 'end-1c'))
+        self.errors = []
         if array is False:
-            self.validation = 'syntax failure'
+            self.errors.append('syntax failure')
         else:
             constants = self.view.constants
             # Preserve the precision of untouched, locally loaded waveforms.
@@ -57,11 +58,10 @@ class ValidatedText(Text):
                 array[:, 0] = np.round(array[:, 0], constants.TIME_DECIMALS)
                 array[:, 1] = np.round(array[:, 1], constants.CURRENT_DECIMALS)
             if not order_validator(array):
-                self.validation = 'order failure'
-            elif not self.check_limits(array, constants):
-                self.validation = 'limits failure'
-            else:
-                self.validation = 'success'
+                self.errors.append('order failure')
+            if not self.check_limits(array, constants):
+                self.errors.append('limits failure')
+        self.validation = self.errors[0] if self.errors else 'success'
         self.update_text_style(self.validation)
         return array
 

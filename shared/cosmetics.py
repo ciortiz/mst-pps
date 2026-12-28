@@ -15,6 +15,7 @@ from shared.widgets import (
         Label as Label,
         LabelFrame as LabelFrame,
         Notebook as Notebook,
+        Notice as Notice,
         Progressbar as Progressbar,
         Scrollbar as Scrollbar,
         Separator as Separator,

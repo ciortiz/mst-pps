@@ -30,7 +30,7 @@ class CommitView(Frame):
 
         self.frame_progress = Frame(
                 master = self, style = 'Primary.TFrame',
-                row = 0, column = 0, padx = (40, 10), pady = 5,
+                row = 0, column = 0, padx = (0, 10), pady = 5,
                 sticky = 'w'
         )
         self.label_progress = Label(
@@ -46,8 +46,8 @@ class CommitView(Frame):
                 style = 'Success.TProgressbar',
                 orient = 'horizontal',
                 mode = 'determinate',
-                length = 140,
-                row = 1, column = 0, padx = 20, pady = (3, 0), sticky = 'ew'
+                length = 150,
+                row = 1, column = 0, pady = (3, 0)
         )
 
         self.button_commit = Button(

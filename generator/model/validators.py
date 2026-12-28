@@ -2,6 +2,9 @@
 
 import numpy as np
 
+from constants import ConstantsGenerator as PPS
+from generator.model.templates import TemplateModel
+
 
 def order_validator(array):
     """
@@ -119,55 +122,139 @@ def full_limits_validator(BT_array, BP_array, constants):
     return BT_valid and BP_valid
 
 
-### Entry validation ###
-
-
-def syntax_validator(proposal):
+def template_errors(values):
     """
-    Validate an entry value against supported syntax.
+    Yield actionable messages and the names of the affected controls.
 
     Args
     ----
-    proposal (str):
-        Value populating the entry during when this function is called.
-
-    Returns
-    -------
-    bool:
-        `True` if syntax is valid, otherwise `False`.
+    values (dict):
+        Rounded template inputs. Missing numerical values are None.
     """
-    return proposal not in ['', '-', '.', '-.']
+    fields = {
+            key[4:]: value for key, value in values.items()
+            if key.startswith('var_')
+    }
 
+    def issue(message, *names):
+        return message, tuple('var_' + name for name in names)
 
-def limits_validator(proposal, converter, lower_bound, upper_bound):
-    """
-    Validate an entry value against numerical bounds.
+    ip_max = PPS.BP_MAX_PRIMARY * PPS.IPPRI_TO_IP
+    bt_max = PPS.BT_MAX_PRIMARY * PPS.ITPRI_TO_BTW
+    scale = 10 ** PPS.CURRENT_DECIMALS
+    bt_max = np.floor(bt_max * scale) / scale
+    limits = {
+            'plasma_current': ('plasma current', -ip_max, ip_max, 'kA'),
+            'toroidal_field': ('toroidal field', -bt_max, bt_max, 'G'),
+            'bias_amplitude': ('BP bias', 0, PPS.BP_MAX_PRIMARY, 'kA'),
+            'corecock_amplitude': (
+                    'core-cocking amplitude', 0, PPS.BT_MAX_PRIMARY, 'kA'
+            )
+    }
+    first, last = PPS.TIME_INTERVAL
+    for key, value in fields.items():
+        if key == 'F_ramp_start' and not values['checkbutton_F_ramp']:
+            continue
+        if key == 'BT_flattop_start':
+            F = fields['reversal_parameter']
+            if F == 0 or (F and F > 0 and not values['checkbutton_F_ramp']):
+                continue
+        if value is None or key == 'reversal_parameter':
+            continue
+        if key in limits:
+            label, low, high, unit = limits[key]
+            if not low <= value <= high:
+                yield issue(
+                        f'Keep {label} within [{low}, {high}] {unit}.', key
+                )
+        elif not first <= value <= last:
+            yield issue(f'Keep times within [{first}, {last}] ms.', key)
 
-    Args
-    ----
-    proposal (float):
-        Value populating the entry during when this function is called.
-    converter (callable):
-        Callable expression that converts the entry value into the standard
-        units of the signal generator (ms for time values and primary-kA
-        for currents).
-    lower_bound (float):
-        Lower limit for the entry value.
-    upper_bound (float):
-        Upper limit for the entry value.
+    rfp = 'reversal_parameter' in fields
+    start = 'flattop_end' if rfp else 'BP_flattop_end'
+    stop = 'waveform_end' if rfp else 'BP_waveform_end'
+    a, b = fields[start], fields[stop]
+    if a is not None and a <= TemplateModel.BP_FLATTOP_START:
+        yield issue('Start ramp-down after 0.6 ms.', start)
+    if b == last:
+        yield issue(f'End ramp-down before {last} ms.', stop)
+    if None not in (a, b) and a >= b:
+        yield issue('Start ramp-down before it ends.', start, stop)
 
-    Returns
-    -------
-    bool:
-        `False` if any limits are exceeded, otherwise `True`.
-    """
-    if callable(converter):
-        try:
-            proposal = converter()
-        except Exception:
-            return False
+    if not rfp:
+        end = fields['corecock_end']
+        latest = last - TemplateModel.CORECOCK_RAMP_DOWN
+        if end is not None and end > latest:
+            yield issue(f'Stop core-cocking by {latest} ms.', 'corecock_end')
+        if None not in (b, end):
+            earliest = round(
+                    b + TemplateModel.CORECOCK_DELAY, PPS.TIME_DECIMALS
+            )
+            if end <= earliest:
+                yield issue(
+                        f'Stop core-cocking after it starts at {earliest} ms.',
+                        stop, 'corecock_end'
+                )
+        return
 
-    return lower_bound <= proposal <= upper_bound
+    ip, bt = fields['plasma_current'], fields['toroidal_field']
+    F = fields['reversal_parameter']
+    if F is None:
+        return
+    if None not in (ip, bt):
+        low, high = TemplateModel.F_limits(ip, bt)
+        if not low <= F <= high:
+            message = f'Keep F within [{low}, {high}] for these settings.'
+            if not np.isfinite(low):
+                message = 'Keep F below 1.'
+            yield issue(message, 'reversal_parameter')
+
+    ramp = values['checkbutton_F_ramp']
+    reversal = fields['reversal_time']
+    if F > 0 and not ramp:
+        if bt == 0:
+            yield issue(
+                    'Use a nonzero toroidal field for positive F.',
+                    'toroidal_field'
+            )
+        elif (None not in (ip, bt, reversal, a) and F < 1 and
+                abs(ip) <= ip_max and abs(bt) <= bt_max):
+            try:
+                time = TemplateModel(values).positive_unramped_F_start_time()
+            except ValueError as error:
+                yield issue(str(error), 'reversal_time')
+            else:
+                if time != TemplateModel.BIAS_END and not 1 < time < a:
+                    yield issue(
+                            f'BT reaches F at {time} ms. Adjust reversal so '
+                            'this falls after 1 ms and before ramp-down.',
+                            'reversal_time', start
+                    )
+        return
+
+    if reversal is not None and reversal <= TemplateModel.RFP_BT_INITIAL_END:
+        yield issue('Set reversal after 1 ms.', 'reversal_time')
+    if F == 0:
+        if None not in (reversal, b) and reversal >= b:
+            yield issue(
+                    'Set reversal before ramp-down ends.', 'reversal_time', stop
+            )
+        return
+
+    sequence = ['reversal_time']
+    if ramp:
+        sequence.append('F_ramp_start')
+    sequence.extend(['BT_flattop_start', start])
+    labels = {
+            'reversal_time': 'reversal', 'F_ramp_start': 'the F ramp',
+            'BT_flattop_start': 'BT flat-top', start: 'ramp-down'
+    }
+    for left, right in zip(sequence, sequence[1:]):
+        t1, t2 = fields[left], fields[right]
+        if None not in (t1, t2) and t1 >= t2:
+            yield issue(
+                    f'Set {labels[left]} before {labels[right]}.', left, right
+            )
 
 
 # End

@@ -79,7 +79,6 @@ class RFP(TemplateWaveformsPage):
         self.entry_plasma_current = self._custom_entry(
                 widgets.ValidatedBPEntry,
                 master = self.frame_basic,
-                converter = self.IP_to_IPpri,
                 textvariable = self.var_plasma_current,
                 row = 0, column = 1
         )
@@ -104,7 +103,6 @@ class RFP(TemplateWaveformsPage):
         self.entry_toroidal_field = self._custom_entry(
                 widgets.ValidatedBTEntry,
                 master = self.frame_basic,
-                converter = self.BTW_to_ITpri,
                 textvariable = self.var_toroidal_field,
                 row = 4, column = 1
         )
@@ -123,7 +121,6 @@ class RFP(TemplateWaveformsPage):
         self.entry_reversal_parameter = self._custom_entry(
                 widgets.ValidatedBTEntry,
                 master = self.frame_basic,
-                converter = self.F_to_ITpri,
                 textvariable = self.var_reversal_parameter,
                 row = 5, column = 1
         )
@@ -253,14 +250,6 @@ class RFP(TemplateWaveformsPage):
         if self.checkbutton_reversal_time.state:
             self.var_reversal_time.set(legacy_reversal_time)
 
-    def F_to_ITpri(self):
-        """Convert the reversal parameter for limits validation."""
-        return TemplateModel({
-                'var_reversal_parameter': self.var_reversal_parameter.get(),
-                'var_plasma_current': self.var_plasma_current.get(),
-                'var_toroidal_field': self.var_toroidal_field.get()
-        }).F_to_ITpri()
-
     def F_configures_interface(self, event = None):
         """
         Configure the interface relevant to reversal based on the value
@@ -348,7 +337,7 @@ class RFP(TemplateWaveformsPage):
         self.checkbutton_reversal_time.state = reversal_time_check
         self.checkbutton_F_ramp.state = self.DEFAULT_F_RAMP_CHECK
 
-        validators.override_entry_validations(self.entry_list)
+        validators.clear_feedback(self)
 
 
 # End

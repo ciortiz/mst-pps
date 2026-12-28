@@ -66,7 +66,6 @@ class Tokamak(TemplateWaveformsPage):
         self.entry_plasma_current = self._custom_entry(
                 widgets.ValidatedBPEntry,
                 master = self.frame_basic,
-                converter = self.IP_to_IPpri,
                 textvariable = self.var_plasma_current,
                 row = 0, column = 1
         )
@@ -90,7 +89,6 @@ class Tokamak(TemplateWaveformsPage):
         self.entry_toroidal_field = self._custom_entry(
                 widgets.ValidatedBTEntry,
                 master = self.frame_basic,
-                converter = self.BTW_to_ITpri,
                 textvariable = self.var_toroidal_field,
                 row = 4, column = 1
         )
@@ -139,7 +137,7 @@ class Tokamak(TemplateWaveformsPage):
         self.var_corecock_amplitude.set(self.DEFAULT_CORECOCK_AMPLITUDE)
         self.var_corecock_end.set(self.DEFAULT_CORECOCK_END)
 
-        validators.override_entry_validations(self.entry_list)
+        validators.clear_feedback(self)
 
 
 # End

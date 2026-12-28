@@ -4,6 +4,39 @@ from generator.view import widgets
 from shared import cosmetics
 
 
+class MagnetisingView:
+    """Optional BP compensation controls above the manual editor."""
+    def __init__(self, master, styler):
+        panel = cosmetics.Frame(
+                master, style = 'Primary.TFrame',
+                row = 0, column = 0, sticky = 'e'
+        )
+        self.toggle = cosmetics.Togglebutton(
+                panel, styler, text = 'Adjust for magnetising current',
+                frame_color = styler.colors['primary bg'],
+                row = 0, column = 0, sticky = 'e'
+        )
+        self.interval = cosmetics.Frame(
+                panel, style = 'Primary.TFrame',
+                row = 1, column = 0, sticky = 'e'
+        )
+        self.entries = []
+        for column, text in ((0, 'Plasma flat-top (ms):'), (2, 'to')):
+            cosmetics.Label(
+                    self.interval, text = text, style = 'Primary.TLabel',
+                    row = 0, column = column, padx = 4
+            )
+            self.entries.append(cosmetics.FloatValidatedEntry(
+                    self.interval, width = 5, row = 0, column = column + 1
+            ))
+        self.interval.grid_remove()
+        self.notice = cosmetics.Notice(
+                panel, text = '', style = 'Primary.TLabel', font = 'small',
+                row = 2, column = 0, sticky = 'e', wraplength = 340
+        )
+        self.valid = True
+
+
 class FactsSheet:
     """Static display providing useful machine-hardware information."""
     def __init__(self, constants, master):
@@ -123,13 +156,14 @@ class CommitView:
         model = self.view.model
         enabled = (
                 not self.busy and model.commit_is_needed
+                and self.view.magnetising.valid
                 and model.subscriber.is_alive
                 and model.subscriber.message_received
                 and all(t.is_updated for t in self.view.field_entries.text_list)
         )
-        self.button_commit.configure(
-                state = 'normal' if enabled else 'disabled'
-        )
+        if self.button_commit.instate(['disabled']) == enabled:
+            state = 'normal' if enabled else 'disabled'
+            self.button_commit.configure(state = state)
 
 
 class ButtonPanel:

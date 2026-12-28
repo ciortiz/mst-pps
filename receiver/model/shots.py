@@ -1,7 +1,9 @@
 """Match confirmed PPS demands to completed MST shots."""
 
+from collections import deque
 from copy import deepcopy
 import logging
+import time
 
 import numpy as np
 
@@ -15,6 +17,7 @@ class ShotModel:
         self.charging_shot = None
         self.pending = None
         self.recorded = set()
+        self.confirmed = deque()
 
     def observe(self, sample, committed_state):
         """
@@ -27,6 +30,16 @@ class ShotModel:
         committed_state (shared.utils.StateVariables or None):
             Last confirmed demand, or None during an uncertain upload.
         """
+        self.track_charge(sample, committed_state)
+        if self.confirmed:
+            deadline, shot, demand = self.confirmed[0]
+            now = sample[2] if sample else time.monotonic()
+            if now >= deadline:
+                self.confirmed.popleft()
+                return shot, demand
+
+    def track_charge(self, sample, committed_state):
+        """Only unconfirmed shots depend on continued listener coverage."""
         if sample is None:
             self.charging_shot = self.pending = None
             return
@@ -59,11 +72,11 @@ class ShotModel:
 
         if self.pending is not None:
             previous, deadline, demand = self.pending
-            if received >= deadline:
+            if shot != previous or received >= deadline:
                 self.pending = None
                 if shot != previous and shot not in self.recorded:
                     self.recorded.add(shot)
-                    return shot, demand
+                    self.confirmed.append((deadline, shot, demand))
 
 
 def write_shot(shot, demand):

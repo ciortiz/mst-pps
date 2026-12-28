@@ -12,6 +12,7 @@ from constants import ConstantsGenerator, MU_0
 class TemplateModel:
     """Compute template waveforms from a snapshot of the input parameters."""
     # Fixed template times and durations, in ms.
+    MINOR_RADIUS = 0.52  # m
     BIAS_START = -13.9
     BIAS_END = 0.5
     BP_FLATTOP_START = 0.6
@@ -88,6 +89,36 @@ class TemplateModel:
         new_arr[row + 1 :] = array[row:]
         return new_arr
 
+    @classmethod
+    def F_limits(cls, plasma_current, toroidal_field):
+        """
+        Invert the reversal parameter conversion at the BT current limit.
+
+        Args
+        ----
+        plasma_current (float):
+            Requested plasma current in kA.
+        toroidal_field (float):
+            Initial field in G. Only its sign enters the conversion.
+        """
+        if not plasma_current or not toroidal_field:
+            return -np.inf, 1 - 10 ** -ConstantsGenerator.CURRENT_DECIMALS
+        BPW = MU_0 * abs(plasma_current) / (2 * np.pi * cls.MINOR_RADIUS)
+        limit = (
+                ConstantsGenerator.BT_MAX_PRIMARY
+                * ConstantsGenerator.ITPRI_TO_BTW
+        )
+        # Solve F**2 <= 2 * ratio**2 * (1 - F) without cancellation.
+        ratio = limit / BPW
+        root = np.hypot(ratio, np.sqrt(2))
+        lower = -ratio * (ratio + root)
+        upper = 2 * ratio / (ratio + root)
+        scale = 10 ** ConstantsGenerator.CURRENT_DECIMALS
+        return (
+                np.ceil(lower * scale) / scale,
+                min(np.floor(upper * scale), scale - 1) / scale
+        )
+
     def F_to_ITpri(self):
         """
         Convert reversal parameter to primary-kA units.
@@ -115,9 +146,11 @@ class TemplateModel:
         """
         F = self.values['var_reversal_parameter']
         magnetic_permeability = MU_0
-        minor_radius = 0.52  # m
+        minor_radius = self.MINOR_RADIUS
         IP = self.values['var_plasma_current']  # kA
         BT = self.values['var_toroidal_field']  # G
+        if not np.isfinite(F) or F >= 1:
+            raise ValueError('Keep F below 1.')
         theta = np.sqrt(2 - 2 * F)
         conversion_factor = self.constants.ITPRI_TO_BTW  # G / kA
 
@@ -145,6 +178,11 @@ class TemplateModel:
         BT_as_ITpri = self.BTW_to_ITpri()
 
         # Use ramp rate defined by the reversal time for any case
+        if not BT_as_ITpri or end_bias_time == reversal_time:
+            raise ValueError(
+                    'For positive F without Ramp F, use a nonzero toroidal '
+                    'field and a reversal time after the initial flat-top.'
+            )
         ramp_rate = BT_as_ITpri / (end_bias_time - reversal_time)
 
         if F_as_ITpri < BT_as_ITpri:

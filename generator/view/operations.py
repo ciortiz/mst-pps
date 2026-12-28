@@ -3,9 +3,14 @@
 from decimal import Decimal
 import tkinter as tk
 
+from constants import ConstantsGenerator as PPS
+from generator.model.operations import (
+        NYQUIST, oscillation_start, OscillationErrors
+)
 from generator.view import widgets
 from shared import cosmetics
 from shared.dialogs import grab_when_visible
+from shared.validation import Validation, watch
 
 
 class OperationDialog(tk.Toplevel):
@@ -34,8 +39,9 @@ class OperationDialog(tk.Toplevel):
                 panel, style = 'Secondary.TFrame',
                 row = 0, column = 0, padx = 5, pady = (10, 2)
         )
-        self.notice = cosmetics.Label(
+        self.notice = cosmetics.Notice(
                 panel, text = '', style = 'Secondary.Danger.TLabel',
+                wraplength = 400, justify = 'center',
                 row = 1, column = 0, padx = 10
         )
         buttons = cosmetics.Frame(
@@ -46,7 +52,7 @@ class OperationDialog(tk.Toplevel):
                 style = 'Outlined.Danger.TButton',
                 row = 0, column = 0, padx = 36, pady = 8
         )
-        cosmetics.Button(
+        self.button_done = cosmetics.Button(
                 buttons, text = 'Done', command = self.done,
                 style = 'Solid.Primary.TButton',
                 row = 0, column = 1, padx = 36, pady = 8
@@ -79,23 +85,20 @@ class OperationDialog(tk.Toplevel):
                 padx = 4, pady = 4
         )
         entry.insert(0, str(value))
-        entry.bind('<FocusOut>', self.validate_fields)
+        watch(entry, self.validate_fields)
         return entry
 
-    def validate_fields(self, event = None):
+    def validate_fields(self, event = None, editing = False):
         """Show validation errors inline without applying any edits."""
-        try:
-            values = self.values()
-        except ValueError:
-            self.notice.configure(text = 'Fill all entries with numbers.')
-            return
-        try:
-            self.apply(values, preview = True)
-        except ValueError as error:
-            self.notice.configure(text = str(error))
-            return
-        self.notice.configure(text = '')
-        return values
+        check = Validation(event, editing)
+        values = self.values(check)
+        if check.complete and not check.errors:
+            try:
+                self.apply(values, preview = True)
+            except ValueError as error:
+                self.show_error(check, error)
+        if check.show(self.notice, self.button_done):
+            return values
 
     def done(self):
         """Apply the validated settings and dismiss the dialog."""
@@ -121,24 +124,34 @@ class ArithmeticDialog(OperationDialog):
         self.stop = self.entry('', 0, 7, widgets.ValidatedTimeEntry.width)
         self.label('ms', 0, 8)
         self.operation.bind('<<ComboboxSelected>>', self.update_units)
+        self.field.bind('<<ComboboxSelected>>', self.validate_fields)
+        self.validate_fields(editing = True)
 
     def update_units(self, event):
         """Scale factors are dimensionless."""
         offset = self.operation.get() in ('Add', 'Subtract')
         self.units.configure(text = 'kA from' if offset else 'from')
+        self.validate_fields(event)
 
-    def values(self):
-        """Return the selected operation and numerical operands."""
-        return (
-                self.operation.get(), self.field.get().removesuffix(' primary'),
-                float(self.amount.get()), float(self.start.get()),
-                float(self.stop.get())
-        )
+    def values(self, check):
+        """Round times and operands in the same units as the editor."""
+        operation = self.operation.get()
+        field = self.field.get().removesuffix(' primary')
+        amount = check.number(self.amount, PPS.CURRENT_DECIMALS)
+        if operation == 'Divide' and amount == 0:
+            check.reject('Cannot divide by zero.', self.amount)
+        start = check.time(self.start)
+        stop = check.time(self.stop)
+        return operation, field, amount, start, stop
+
+    def show_error(self, check, error):
+        """Identify an operand that would exceed the selected field limit."""
+        check.reject(str(error), self.amount)
 
 
 class OscillationDialog(OperationDialog):
     """Edit the two modulation profiles for one template."""
-    def __init__(self, root, mode, settings, apply):
+    def __init__(self, root, mode, settings, apply, ramp_down):
         """
         Args
         ----
@@ -148,8 +161,11 @@ class OscillationDialog(OperationDialog):
             Current BT and BP oscillation settings.
         apply (callable):
             Validate the profiles and optionally store them on the template.
+        ramp_down (float):
+            BP ramp-down time in ms or None for an incomplete template.
         """
         super().__init__(root, f'{mode} oscillations', apply)
+        self.ramp_down = ramp_down
         self.profiles = {}
         bt_title = 'BT (x F)' if mode == 'RFP' else 'BT (% flat-top)'
         self.labels = {}
@@ -172,6 +188,7 @@ class OscillationDialog(OperationDialog):
             self.profiles[field] = profile
             profile.shape.bind('<<ComboboxSelected>>', self.change_shape)
         self.change_shape()
+        self.validate_fields(editing = True)
 
     def change_shape(self, event = None):
         """Show a phase or delay row only when a channel uses it."""
@@ -183,9 +200,36 @@ class OscillationDialog(OperationDialog):
             else:
                 self.labels[key].grid_remove()
 
-    def values(self):
+        if event:
+            self.validate_fields(event)
+
+    def values(self, check):
         """Return independent settings for both channels."""
-        return {key: profile.values() for key, profile in self.profiles.items()}
+        values = {}
+        for field, profile in self.profiles.items():
+            settings = profile.values(check)
+            values[field] = settings
+            if self.ramp_down is None or settings['start'] is None:
+                continue
+            entries = [profile.entries['start']]
+            if settings['shape'] == 'Triangle':
+                if settings['delay'] is None:
+                    continue
+                entries.append(profile.entries['delay'])
+            try:
+                oscillation_start(field, settings, self.ramp_down)
+            except ValueError as error:
+                check.reject(str(error), *entries)
+        return values
+
+    def show_error(self, check, error):
+        """Identify each channel exceeding the combined current limit."""
+        if not isinstance(error, OscillationErrors):
+            check.reject(str(error))
+            return
+        for field, message in error.errors.items():
+            entries = self.profiles[field].entries
+            check.reject(message, entries['initial'], entries['final'])
 
 
 class Profile:
@@ -231,7 +275,7 @@ class Profile:
             if percent and key in ('initial', 'final'):
                 value = float(Decimal(str(value)) * 100)
             entry.insert(0, str(value))
-            entry.bind('<FocusOut>', panel.winfo_toplevel().validate_fields)
+            watch(entry, panel.winfo_toplevel().validate_fields)
             self.entries[key] = entry
 
     def change_shape(self):
@@ -243,15 +287,39 @@ class Profile:
             else:
                 self.entries[key].grid()
 
-    def values(self):
-        """Read only the controls applicable to the selected shape."""
+    def values(self, check = None):
+        """Use the visible units when rounding and validating each entry."""
+        if check is None:
+            check = Validation()
         values = dict(self.settings, shape = self.shape.get())
         for key, entry in self.entries.items():
-            if key != self.hidden:
-                value = float(entry.get())
-                if self.percent and key in ('initial', 'final'):
+            if key == self.hidden:
+                continue
+            if key == 'start':
+                value = check.time(entry)
+            elif key == 'delay':
+                span = PPS.TIME_INTERVAL[1] - PPS.TIME_INTERVAL[0]
+                value = check.number(
+                        entry, PPS.TIME_DECIMALS, (0, span),
+                        f'Keep delay within [0, {span}] ms.'
+                )
+            elif key in ('low', 'high'):
+                value = check.number(
+                        entry, 2, (0, NYQUIST),
+                        f'Keep frequencies within [0, {NYQUIST}] Hz.'
+                )
+            elif key == 'phase':
+                value = check.number(
+                        entry, 5, (-2, 2), 'Keep phase within [-2, 2] x pi.'
+                )
+            else:
+                value = check.number(
+                        entry, PPS.CURRENT_DECIMALS, (0, float('inf')),
+                        'Use nonnegative amplitudes.'
+                )
+                if self.percent and value is not None:
                     value = float(Decimal(str(value)) / 100)
-                values[key] = value
+            values[key] = value
         return values
 
 

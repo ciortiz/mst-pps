@@ -19,17 +19,28 @@ in `requirements.txt`. Both programs read the ignored `config.ini` or fall
 back to [config.example.ini](config.example.ini) in offline test mode.
 Run `cp -n config.example.ini config.ini` to create a local copy.
 
+Matching single or double quotes are optional around INI values, including
+the port and test mode. Use an integer port between 1 and 65535.
+
 Live operation requires the PLC multicast endpoint, instrument address
 and TCP port, `test_mode = no`, and a restart of both applications. Live
-shot recording requires the facility's MDSplus Python bindings and access
-to the MST tree. Live receiver startup programs zero demand.
+shot recording and BP adjustment require the facility's MDSplus
+Python bindings and access to the MST tree. Live receiver startup waits for a PLC
+broadcast and the end of any charging lockout before programming zero demand.
+
+Use a ZeroMQ endpoint such as `tcp://hostname:port` for `plc_multicast`.
+Enter the instrument address and port separately. Keep the live INI private
+and out of Git.
 
 ## Repository layout
 
 - `generator/` and `receiver/` each contain a launcher and separate model,
   view and controller packages.
 - `constants.py` holds limits and conversions. `shared/` contains settings,
-  the PLC listener, widgets, dialogs and utilities.
+  the PLC listener, widgets, dialogs and utilities. Both applications use
+  `view/root.py` and `controller/root.py` for their windows and menus.
+  Their common window, status display and numerical feedback live in
+  `shared/root.py`, `shared/status.py` and `shared/validation.py`.
 - `files/` holds live data. Provide `common.csv` and `receiver_files/` there.
   Test mode creates separate storage under `test-files/`. The CSV contains
   BT time and current, then BP time and current, in ms and kA. NaNs pad

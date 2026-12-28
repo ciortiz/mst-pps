@@ -1,69 +1,52 @@
-"""
-View for the root window and menubar.
-"""
+"""View for the root window and menubar."""
 
-from tkinter import Tk
+from tkinter import Toplevel
 
-from constants import ConstantsShared
-from shared.config import TEST_MODE
-from shared.cosmetics import Styler
+from shared.cosmetics import Button, Frame, Label
+from shared.dialogs import grab_when_visible
+from shared.root import ApplicationRoot
 
 
-class RootView(Tk):
+class RootView(ApplicationRoot):
     """Root `tkinter` window."""
-    def __init__(self, color_palette=ConstantsShared.COLORS):
-        """
-        Create the root interface with a menubar and instantiate the custom
-        global widget styler.
+    def __init__(self):
+        super().__init__('PPS Signal Receiver')
+        self.tools = self.add_menu('Tools')
+        self.help_menu = self.add_menu('Help')
 
-        Args
-        ----
-        color_palette (dict):
-            Color scheme for `tkinter` and `ttk` widgets.
-        """
-        super().__init__()
-        self.wm_title('PPS Signal Receiver' + (' [TEST]' if TEST_MODE else ''))
-        self.resizable(True, True)
-        self.option_add('*tearOff', False)
-
-        self.custom_theme = Styler(color_palette)
-        self._init_menubar()
-
-        self.configure(
-                background = color_palette['primary bg'],
-                menu = self.menubar
+    def confirm_forced_exit(self, reason):
+        """Require an explicit choice before abandoning shutdown work."""
+        dialog = Toplevel(self)
+        dialog.title('Shutdown incomplete')
+        dialog.transient(self)
+        dialog.resizable(False, False)
+        panel = Frame(dialog, style = 'Primary.TFrame', row = 0, column = 0)
+        Label(
+                panel, text = reason,
+                style = 'Primary.TLabel', wraplength = 390,
+                row = 0, column = 0, columnspan = 2, padx = 20, pady = 16
         )
+        force = False
 
-    def _init_menubar(self):
-        """Create the menubar interface."""
-        self.menubar = self.custom_theme.menu(
-                master = self,
-                font = self.custom_theme.important_font
-        )
+        def quit_anyway():
+            nonlocal force
+            force = True
+            dialog.destroy()
 
-        self.file = self.custom_theme.menu(
-                master = self.menubar,
-                font = self.custom_theme.custom_default_font
+        Button(
+                panel, text = 'Cancel', command = dialog.destroy,
+                style = 'Solid.Primary.TButton',
+                row = 1, column = 0, pady = (0, 14)
         )
-        self.menubar.add_cascade(label = 'File', menu = self.file)
-
-        self.view_menu = self.custom_theme.menu(
-                master = self.menubar,
-                font = self.custom_theme.custom_default_font
+        Button(
+                panel, text = 'Quit anyway', command = quit_anyway,
+                style = 'Outlined.Danger.TButton',
+                row = 1, column = 1, pady = (0, 14)
         )
-        self.menubar.add_cascade(label = 'View', menu = self.view_menu)
-
-        self.tools = self.custom_theme.menu(
-                master = self.menubar,
-                font = self.custom_theme.custom_default_font
-        )
-        self.menubar.add_cascade(label = 'Tools', menu = self.tools)
-
-        self.help_menu = self.custom_theme.menu(
-                master = self.menubar,
-                font = self.custom_theme.custom_default_font
-        )
-        self.menubar.add_cascade(label = 'Help', menu = self.help_menu)
+        dialog.bind('<Escape>', lambda event: dialog.destroy())
+        grab_when_visible(dialog)
+        dialog.wait_window()
+        return force
 
 
 # End

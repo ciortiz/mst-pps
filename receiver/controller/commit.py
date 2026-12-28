@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 import logging
+import os
 from tkinter import messagebox
 
 from shared.dialogs import ProgressDialog
@@ -11,7 +12,7 @@ class CommitController:
     """Serialise all programming requests, including the final zero demand."""
     def __init__(
             self, view_commit, model_commit, controller_plot, allowed, locked,
-            reset_generator
+            reset_generator, confirm_forced_exit, listener_available
     ):
         """
         Bind the commit button and initialise a single programming worker.
@@ -27,20 +28,28 @@ class CommitController:
         allowed, locked (callable):
             Check permission for a user request and the lifecycle lockout,
             respectively, against the latest PLC data.
+        listener_available (callable):
+            Check whether the PLC broadcast is available.
         reset_generator (callable):
             Program zeros and ignore the current common file on manual reset.
+        confirm_forced_exit (callable):
+            Ask whether to abandon an incomplete shutdown.
         """
         self.view_commit = view_commit
         self.model_commit = model_commit
         self.controller_plot = controller_plot
         self.allowed = allowed
         self.locked = locked
+        self.listener_available = listener_available
         self.reset_generator = reset_generator
+        self.confirm_forced_exit = confirm_forced_exit
+        self.prompting = False
         self.worker = ThreadPoolExecutor(max_workers = 1)
         self.closing = False
         self.zeroed = False
         self.busy = False
         self.waiting = False
+        self.starting = True
         self.view_commit.button_commit.configure(command = self.upload_data)
 
     def initialise(self):
@@ -61,9 +70,13 @@ class CommitController:
                 and self.model_commit.commit_status == 'ready'):
             self._start(False)
 
+    def can_reset(self):
+        """Allow manual resets only with valid status and an idle worker."""
+        return self.allowed() and not (self.waiting or self.busy)
+
     def reset(self):
         """Program zero demand and wait for a new publication."""
-        if self.allowed() and not (self.waiting or self.busy or self.closing):
+        if self.can_reset():
             dialog = ProgressDialog(
                     self.view_commit.winfo_toplevel(), 'PPS Signal Receiver',
                     'Resetting function generator...'
@@ -72,10 +85,40 @@ class CommitController:
 
     def shutdown(self):
         """Wait for any active program before submitting the final zeros."""
-        if not self.closing:
+        if self.closing:
+            self.offer_forced_exit('The receiver is still shutting down.')
+            if self.waiting:
+                self.cancel_shutdown()
+        elif not self.listener_available():
+            self.locked_exit()
+        else:
             self.closing = True
-            if not self.busy and not self.waiting:
+            if not self.busy:
                 self.initialise()
+
+    def locked_exit(self):
+        """Explain why normal shutdown needs a working listener."""
+        self.offer_forced_exit(
+                'Programming is locked. The receiver cannot reset the '
+                'function generator to complete standard shutdown.'
+        )
+
+    def cancel_shutdown(self):
+        """Cancel a queued shutdown without cancelling initial setup."""
+        self.closing = False
+        self.waiting = self.starting
+
+    def offer_forced_exit(self, reason):
+        """Only an explicit Quit anyway can bypass the worker shutdown."""
+        if self.prompting:
+            return
+        self.prompting = True
+        try:
+            if self.confirm_forced_exit(reason):
+                # Executor threads may be blocked in instrument or tree I/O.
+                os._exit(1)
+        finally:
+            self.prompting = False
 
     def _start(self, zero, dialog = None):
         """Queue a zero-demand reset or a routine candidate upload."""
@@ -114,6 +157,7 @@ class CommitController:
             )
             return
 
+        self.starting = False
         self.view_commit.progressbar_progress.stop()
         error = future.exception()
         if dialog:
@@ -135,14 +179,8 @@ class CommitController:
             if not zero:
                 self.initialise()
             elif error:
-                if messagebox.askretrycancel(
-                        'Zero demand unconfirmed',
-                        f'{error}\nThe generator may still be active. '
-                        'Retry zeroing? Cancel keeps the receiver open.'
-                ):
-                    self.initialise()
-                else:
-                    self.closing = False
+                self.closing = False
+                self.offer_forced_exit(f'Zero demand unconfirmed. {error}')
             else:
                 self.zeroed = True
                 self.worker.shutdown()
