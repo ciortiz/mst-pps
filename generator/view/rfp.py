@@ -4,9 +4,9 @@ import tkinter as tk
 
 import numpy as np
 
-from generator.model.templates import TemplateModel
-from generator.view import validators, widgets
-from generator.view.templates import TemplateWaveformsPage
+from ..model.templates import TemplateModel
+from . import validators, widgets
+from .templates import TemplateWaveformsPage
 from shared import cosmetics
 
 
@@ -164,7 +164,7 @@ class RFP(TemplateWaveformsPage):
         # BT flat-top start
         self.label_BT_flattop_start = self._custom_label(
                 self.frame_basic,
-                text = 'Start BT flat-top (ms):',
+                text = 'Start reversal flat-top (ms):',
                 row = 7, column = 0
         )
         self.var_BT_flattop_start = tk.DoubleVar()

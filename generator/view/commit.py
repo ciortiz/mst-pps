@@ -1,6 +1,6 @@
 """Views for committing and editing candidate waveforms."""
 
-from generator.view import widgets
+from . import widgets
 from shared import cosmetics
 
 
@@ -12,7 +12,7 @@ class MagnetisingView:
                 row = 0, column = 0, sticky = 'e'
         )
         self.toggle = cosmetics.Togglebutton(
-                panel, styler, text = 'Adjust for magnetising current',
+                panel, styler, text = 'Counteract magnetising current',
                 frame_color = styler.colors['primary bg'],
                 row = 0, column = 0, sticky = 'e'
         )

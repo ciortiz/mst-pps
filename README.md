@@ -25,12 +25,17 @@ the port and test mode. Use an integer port between 1 and 65535.
 Live operation requires the PLC multicast endpoint, instrument address
 and TCP port, `test_mode = no`, and a restart of both applications. Live
 shot recording and BP adjustment require the facility's MDSplus
-Python bindings and access to the MST tree. Live receiver startup waits for a PLC
+Python bindings and access to the MST tree. The receiver waits for a PLC
 broadcast and the end of any charging lockout before programming zero demand.
 
 Use a ZeroMQ endpoint such as `tcp://hostname:port` for `plc_multicast`.
 Enter the instrument address and port separately. Keep the live INI private
 and out of Git.
+
+For earlier shots, add an optional [mdsplus] section to the private
+config.ini and set archive_server to the facility's MDSplus host.
+Today's shots use the local MST tree with the server's calendar date.
+The receiver never writes through the remote connection.
 
 ## Repository layout
 

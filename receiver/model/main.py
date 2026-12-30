@@ -9,10 +9,10 @@ from pathlib import Path
 import numpy as np
 
 from constants import ConstantsShared
-from receiver.model.commit import CommitModel
-from receiver.model.plot import PlotModel
-from receiver.model.shots import ShotModel
-from receiver.model.status import StatusModel
+from .commit import CommitModel
+from .plot import PlotModel
+from .shots import ShotModel
+from .status import StatusModel
 from shared.utils import StateVariables
 
 

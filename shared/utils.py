@@ -43,24 +43,6 @@ def file_context(filepath, mode):
         raise
 
 
-def one_time_message(message):
-    """
-    Format a one-time notification message.
-
-    Args
-    ----
-    message (str):
-        Original message.
-
-    Returns
-    -------
-    str:
-        Input string with an appended notice announcing its single-use
-        nature.
-    """
-    return f'{message} (This message shall be shown only once.)'
-
-
 class RunOnce:
     """
     Decorator class that ensures a function or method can only be called

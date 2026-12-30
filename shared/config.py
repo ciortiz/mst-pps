@@ -26,11 +26,12 @@ for section in config.sections():
         config[section][key] = unquote(value)
 
 TEST_MODE = config.getboolean('application', 'test_mode')
+ARCHIVE_SERVER = config.get('mdsplus', 'archive_server', fallback = '')
 DATA = ROOT / ('test-files' if TEST_MODE else 'files')
 if TEST_MODE:
     PLC_MULTICAST = GENERATOR_IP_ADDRESS = GENERATOR_PORT = None
     DATA.mkdir(exist_ok = True)
-    (DATA / "receiver_files").mkdir(exist_ok = True)
+    (DATA / 'receiver_files').mkdir(exist_ok = True)
     try:
         with (DATA / 'common.csv').open('x') as f:
             f.write('BT (ms), BT (primary kA), BP (ms), BP (primary kA)\n'

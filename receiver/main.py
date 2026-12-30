@@ -7,12 +7,12 @@ Run the signal receiver for operating the MST programmable power supplies.
 """
 
 import logging
-import sys
 import traceback
 
-from receiver.controller.main import Controller
-from receiver.model.main import Model
-from receiver.view.main import View
+from .controller.main import Controller
+from .model.main import Model
+from .view.errors import ErrorHandler
+from .view.main import View
 from shared.labview_listener import multithread_subscriber
 
 
@@ -24,11 +24,13 @@ logging.basicConfig(
 
 
 if __name__ == '__main__':
+    handler = ErrorHandler()
+    logging.getLogger().addHandler(handler)
     subscriber, subscriber_thread, stop_event = multithread_subscriber()
 
     if subscriber is not None:
         try:
-            view = View()
+            view = View(handler)
             model = Model(subscriber=subscriber)
             controller = Controller(view, model)
         except Exception as e:
@@ -43,4 +45,4 @@ if __name__ == '__main__':
                 'Failed to start the application because the PLC-LabVIEW'
                 ' multicast cannot be intercepted. Exiting.'
         )
-        sys.exit(1)
+        raise SystemExit(1)

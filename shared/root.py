@@ -3,9 +3,9 @@
 from tkinter import messagebox, Tk
 
 from constants import ConstantsShared
-from shared.config import TEST_MODE
-from shared.cosmetics import Styler
-from shared.dialogs import show_help
+from .config import TEST_MODE
+from .cosmetics import Styler
+from .dialogs import show_help
 
 
 class ApplicationRoot(Tk):

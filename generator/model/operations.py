@@ -75,12 +75,12 @@ def defaults(mode):
     """Return independent oscillation settings for each template."""
     settings = {}
     for field in ('BT', 'BP'):
-        amplitude = 1. if mode == 'RFP' else 0.1
+        amplitude = .9 if mode == 'RFP' else 0.1
         if field == 'BP':
-            amplitude = 10.
+            amplitude = 20. if mode == 'RFP' else 10.
         settings[field] = dict(
                 shape = 'Sine', start = 15., initial = amplitude,
-                final = amplitude, low = 275., high = 275.,
+                final = amplitude, low = 100., high = 100.,
                 phase = 0., delay = 0.
         )
     return settings

@@ -14,6 +14,7 @@ class OperationTest(unittest.TestCase):
     def setUp(self):
         self.wave = np.array([[-14., -1.4], [106., 10.6]])
         self.settings = defaults('RFP')['BT']
+        self.settings.update(initial = 1., final = 1.)
         self.settings.update(start = 0., low = 2500., high = 2500.)
         self.background = TIMES / 10
 
@@ -27,6 +28,15 @@ class OperationTest(unittest.TestCase):
         np.testing.assert_allclose(delta[TIMES < 0], 0., atol = 1e-10)
         np.testing.assert_allclose(delta[TIMES >= 1], 0., atol = 1e-10)
         return delta[(TIMES >= 0) & (TIMES < 1)]
+
+    def test_defaults(self):
+        for mode in ('RFP', 'Tokamak'):
+            for field, profile in defaults(mode).items():
+                self.assertEqual((profile['low'], profile['high']), (100, 100))
+                if mode == 'RFP':
+                    amplitude = .9 if field == 'BT' else 20.
+                    self.assertEqual(profile['initial'], amplitude)
+                    self.assertEqual(profile['final'], amplitude)
 
     def test_phase(self):
         self.assertEqual(len(TIMES), 1201)

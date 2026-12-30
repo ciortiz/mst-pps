@@ -5,13 +5,12 @@ with all aspects of the receiver interface.
 
 from concurrent.futures import ThreadPoolExecutor
 import logging
-from tkinter import messagebox
 
-from receiver.controller.commit import CommitController
-from receiver.controller.plot import PlotController
-from receiver.controller.root import RootController
-from receiver.controller.status import StatusController
-from receiver.model.shots import write_shot
+from .commit import CommitController
+from .plot import PlotController
+from .root import RootController
+from .status import StatusController
+from ..model.shots import write_shot
 from shared.config import TEST_MODE
 
 
@@ -99,12 +98,10 @@ class Controller:
             if future.done():
                 shot = self.writes.pop(future)
                 if future.exception():
+                    error = future.exception()
                     logging.error(
-                            'MDSplus shot %s: %s', shot, future.exception()
-                    )
-                    messagebox.showerror(
-                            'MDSplus write failed',
-                            f'Shot {shot}: {future.exception()}'
+                            'MDSplus write failed for shot %s (%s): %s',
+                            shot, type(error).__name__, error
                     )
         root = self.view.view_root
         if (self.controller_commit.zeroed and not self.writes

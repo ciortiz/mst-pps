@@ -9,13 +9,13 @@ on both channels using the PPS settings. Start the receiver
 before the first waveform publication. It treats the file already present
 at startup as its baseline.
 
-Wait for "Awaiting data..." and an empty bar. Check the displayed shot
+Wait for "Awaiting data..." and an unlit indicator. Check the displayed shot
 number and machine state. The receiver polls for new data every 2.5 s.
 If a waveform was published before startup, request a fresh publication.
 
 ## How do I review and upload waveforms?
 
-1. Wait for "Waveforms available." The yellow bar indicates candidates
+1. Wait for "Waveforms available." A blinking yellow light signals candidates
 are ready. Solid curves show the last confirmed demand. Dashed curves
 show different candidate waveforms. Read BT on the left axis and BP on
 the right, both in primary kA.
@@ -26,9 +26,20 @@ entry. Use distinct times after rounding. Choose Done to apply or Reset
 and then Done to restore -14 to 106 ms. Zoom only affects the display.
 
 3. Choose Commit to upload both channels. Wait for "Upload complete!"
-and a filled green bar. Check that the displayed demand is the one you
+and a steady green light. Check that the displayed demand is the one you
 intended. The status reflects instrument command responses. It cannot
 verify the physical output or detect changes made at the front panel.
+
+The light beside Commit blinks green quickly during upload. Red means
+programming is locked or demand is unconfirmed. Read the adjacent label
+to distinguish these states.
+
+## Where can I review errors?
+
+The scrollable log below MST Status retains errors until the receiver closes.
+MDSplus failures appear here with a timestamp, shot and exception details
+instead of opening a dialog. Scroll up to examine earlier messages. Scroll
+back to the bottom to follow new errors. Check the log before closing.
 
 ## Why is Commit locked?
 

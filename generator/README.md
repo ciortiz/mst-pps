@@ -23,14 +23,14 @@ review and upload the new candidates separately.
 
 ## How do I adjust BP for magnetising current?
 
-Enable Adjust for magnetising current above the editor. Preview fills in
+Enable Counteract magnetising current above the editor. Preview fills in
 the plasma flat-top. For loaded or manually changed BP demand, supply the
 start and end in ms. Verify both times before committing. You can also
 enable adjustment after committing while the same shot is still displayed.
 
 Confirm that the receiver actually uploaded your program. The generator
 only knows when it published the file. After the next shot, it reads
-`\mraw_ops::mag_cur_rogow_r` from the local MST tree, allowing up to 30 s
+`\mraw_ops::mag_cur_rogow_r` from the local MST tree, allowing up to 65 s
 for data to appear. It converts seconds to ms and multiplies the signal by
 -6.0 to obtain primary kA. It adds this current to nonzero BP samples from
 flat-top start through end, clipping to the BP limits. BT is unchanged.
@@ -48,18 +48,23 @@ Both templates apply BP bias from -13.9 to 0.5 ms. The BP flat-top starts
 at 0.6 ms. The ramp-down interval specifies when the ramp starts and when
 plasma-current demand reaches zero. Set BP bias below plasma current.
 
-RFP starts the initial BT flat-top at -1.3 ms. Use the legacy reversal
-time for the empirical estimate or enter your own time. The second BT
-flat-top starts at 12 ms by default. Enable Ramp F under Advanced to
-specify when the ramp starts. The valid F interval depends on the
-requested plasma current. Check the range below the entries if F turns red.
+RFP holds the initial BT flat-top from -1.3 to 3 ms. Use the legacy reversal
+time for the empirical estimate (at least 3.1 ms) or enter your own time.
+The reversal flat-top starts at 12 ms by default. Enable Ramp F under
+Advanced to specify when the ramp starts. The valid F interval depends
+on the requested plasma current. Check the range below the entries if F
+turns red.
 
 Tokamak starts the BT ramp at -7 ms and reaches flat-top at -1 ms. BT
-holds until BP reaches zero. Core-cocking starts 5 ms later. Set its
-amplitude and stop time under Advanced. BT takes another 4 ms to reach
-zero. Stop after core-cocking starts and no later than 102 ms.
+holds until BP reaches zero. Core-cocking starts 5 ms later at 24 kA
+opposite the initial polarity, ends at 100 ms and returns to zero at
+104 ms. End BP ramp-down before 95 ms. Edit the BT points manually to
+change these settings.
 
 ## How do I add oscillations?
+
+Both templates default to 100 Hz. RFP defaults to 0.9 x F for BT and
+20 kA of plasma current for BP, with constant amplitudes.
 
 Under Advanced, check Superimpose oscillations and open (settings). Set
 each channel independently. Choose Done to keep the settings on this
@@ -124,8 +129,16 @@ Choose Preview to apply recalled settings to the plot.
 ## How do I save or load a local copy?
 
 Leave the editor and resolve any validation warnings. File -> Save stores
-the candidate CSV under the local saved-waveform directory. File -> Load
-opens a CSV for review. Neither operation publishes a waveform.
+the candidate CSV under the local saved-waveform directory. File -> Load ->
+Local opens a CSV for review.
+
+File -> Load -> MDSplus retrieves interpolated primary demands by
+ten-digit MST shot number. Choose Both, BT or BP. Loading one channel
+keeps the other plotted waveform unchanged. Today's shots use the local tree.
+Earlier dates use the archive server in config.ini. Each selected channel needs
+the full 10 kHz record in seconds and amperes. The editor displays ms
+and kA, ending at the last recorded sample (105.9 ms). Review the plot
+before committing. Loading or saving does not publish a waveform.
 
 ## Why is Commit unavailable?
 

@@ -4,12 +4,12 @@ View for the machine-status display.
 
 from tkinter import messagebox
 
-from shared.cosmetics import (
+from .cosmetics import (
         Frame,
         Label,
         LabelFrame
 )
-from shared.utils import configure_widget, RunOnce
+from .utils import configure_widget, RunOnce
 
 
 class StatusView(LabelFrame):
@@ -78,7 +78,8 @@ class StatusView(LabelFrame):
             Flag denoting whether the machine state is within the lockout
             period.
         """
-        lighting = 'Danger' if in_lockout else 'Dynamic'
+        missing = self.label_dynamic_machine_state['text'] == '--'
+        lighting = 'Danger' if in_lockout or missing else 'Dynamic'
         configure_widget(
                 widget = self.label_dynamic_machine_state,
                 attribute = 'style',
@@ -135,6 +136,11 @@ class StatusView(LabelFrame):
         machine_state (str):
             State of the MST machine (e.g., charging, idle, etc.).
         """
+        style = 'Danger' if shot_number == '--' else 'Dynamic'
+        configure_widget(
+                self.label_dynamic_shot_number, 'style',
+                f'Secondary.{style}.TLabel'
+        )
         configure_widget(
                 widget = self.label_dynamic_shot_number,
                 attribute = 'text',

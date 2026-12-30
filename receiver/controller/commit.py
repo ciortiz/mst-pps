@@ -158,7 +158,6 @@ class CommitController:
             return
 
         self.starting = False
-        self.view_commit.progressbar_progress.stop()
         error = future.exception()
         if dialog:
             if error or self.closing:

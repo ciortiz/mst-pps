@@ -1,8 +1,5 @@
 """Controller for the machine-status display."""
 
-from shared.utils import configure_widget
-
-
 class StatusController:
     """Controller for the dynamic machine-status display."""
     def __init__(self, view, subscriber, poll):
@@ -18,9 +15,6 @@ class StatusController:
         self.view_status.update_dynamic_labels(
                 subscriber.shot_number, subscriber.state
         )
-        available = subscriber.is_alive and subscriber.message_received
-        style = 'Success.TButton' if available else 'Locked.Danger.TButton'
-        configure_widget(self.view_commit.button_commit, 'style', style)
         self.poll()
         self.view_commit.sync_commit_state()
         if subscriber.is_alive:

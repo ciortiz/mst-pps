@@ -7,11 +7,11 @@ from tkinter import messagebox
 
 import numpy as np
 
-from generator.controller import files
-from generator.controller.magnetising import MagnetisingController
-from generator.model.operations import arithmetic
-from generator.view import validators
-from generator.view.operations import ArithmeticDialog
+from . import files
+from .magnetising import MagnetisingController
+from ..model.operations import arithmetic
+from ..view import validators
+from ..view.operations import ArithmeticDialog
 from shared.dialogs import ProgressDialog
 
 
@@ -31,7 +31,8 @@ class CommitController:
         self.view = view
         self.model = model
         menu = view.view_root
-        menu.file.entryconfigure('Load', command = self.load_file)
+        menu.load.entryconfigure('Local', command = self.load_file)
+        menu.load.entryconfigure('MDSplus', command = self.load_archive)
         menu.file.entryconfigure('Save', command = self.save_file)
         menu.operate.entryconfigure('Arithmetic', command = self.arithmetic)
         menu.operate.entryconfigure(
@@ -77,6 +78,13 @@ class CommitController:
     def load_file(self):
         """Load locally saved waveforms."""
         files.load_local(self.view, self.legitimise_candidates)
+
+    def load_archive(self):
+        """Keep shot retrieval separate from publication."""
+        self.view.view_root.focus_set()
+        self.update_candidates()
+        if all(text.is_updated for text in self.texts):
+            files.load_archive(self.view, self.legitimise_candidates)
 
     def save_file(self):
         """Locally save waveforms."""

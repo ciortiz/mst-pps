@@ -65,6 +65,14 @@ class InterfaceTest(unittest.TestCase):
             controller = app.controller_commit
         view.view_root.update()
         self.assertIn('[TEST]', view.view_root.title())
+        status = view.view_status
+        status.update_dynamic_labels('--', '--')
+        status.lockout_alert(False, False)
+        for label in (
+                status.label_dynamic_shot_number,
+                status.label_dynamic_machine_state
+        ):
+            self.assertEqual(label['style'], 'Secondary.Danger.TLabel')
         button = view.view_commit.button_commit
         separator = view.commit_separator
         clear = view.button_panel.button_clear
@@ -105,7 +113,16 @@ class InterfaceTest(unittest.TestCase):
         zoom = app.controller_plot.zoom()
         root.update()
         self.assertFalse(zoom.notice.winfo_ismapped())
+        zoom.var_min_time.set(1.)
+        zoom.var_max_time.set('1.')
+        root.update()
+        self.assertFalse(zoom.notice['text'])
+        self.assertTrue(zoom.button_done.instate(['disabled']))
+        zoom.entries[1].event_generate('<FocusOut>')
+        self.assertIn('distinct', zoom.notice['text'])
         zoom.var_min_time.set(-15.)
+        root.update()
+        self.assertIn('Keep times within', zoom.notice['text'])
         zoom.entries[0].event_generate('<FocusOut>')
         root.update()
         self.assertTrue(zoom.notice.winfo_ismapped())
@@ -264,6 +281,31 @@ class InterfaceTest(unittest.TestCase):
         view.view_root.update()
         root = view.view_root
         page = view.RFP_page
+        root.load.invoke('MDSplus')
+        root.update()
+        dialog = root.grab_current()
+        for invalid in ('-', '.', '0', '1.5', '-23', '1e3', '12345678901'):
+            dialog.number.insert(0, invalid)
+            self.assertEqual(dialog.number.get(), '')
+        dialog.number.insert(0, '1260231001')
+        root.update()
+        self.assertTrue(dialog.button_done.instate(['disabled']))
+        dialog.number.replace_value('1250101001')
+        root.update()
+        self.assertFalse(dialog.button_done.instate(['disabled']))
+        self.assertEqual(dialog.channel.get(), 'Both')
+        original = model.temp_state.bp_wave
+        wave = model.temp_state.bt_wave.copy()
+        wave[0, 1] = 1.
+        dialog.channel.set('BT')
+        with patch('generator.controller.files.load_shot') as load:
+            load.return_value = [wave]
+            dialog.done()
+            root.after(350, root.quit)
+            root.mainloop()
+            load.assert_called_once_with(1250101001, 'BT')
+        self.assertIs(model.temp_state.bp_wave, original)
+        self.assertIs(model.temp_state.bt_wave, wave)
         link = page.settings_link
         link.event_generate('<Enter>')
         self.assertEqual(
@@ -275,6 +317,9 @@ class InterfaceTest(unittest.TestCase):
         page.var_reversal_parameter.set(1.)
         page.var_bias_amplitude.set(100.)
         page.var_flattop_end.set(55.)
+        root.update()
+        self.assertIn('Keep F within', page.label_notice['text'])
+        self.assertNotIn('before it ends', page.label_notice['text'])
         page.entry_reversal_parameter.event_generate('<FocusOut>')
         root.update()
         self.assertTrue(page.label_notice.winfo_ismapped())
@@ -539,29 +584,59 @@ class InterfaceTest(unittest.TestCase):
             self.assertEqual(
                     panel.label_progress.cget('text'), 'Awaiting data...'
             )
-            self.assertEqual(float(panel.progressbar_progress['value']), 0)
+            self.assertIsNone(panel.timer)
             self.assertTrue(panel.button_commit.instate(['disabled']))
             panel.configure_commit_panel('ready')
             panel.button_commit.state(['active'])
             panel.lock_unlock_commit('ready', False, True)
             self.assertTrue(panel.button_commit.instate(['active']))
-            self.assertEqual(str(panel.label_progress['anchor']), 'center')
-            bar = panel.progressbar_progress
-            label = panel.label_progress
-            self.assertEqual(bar.winfo_width(), int(bar['length']))
-            self.assertLess(bar.winfo_width(), label.winfo_width())
-            self.assertAlmostEqual(
-                    bar.winfo_x() + bar.winfo_width() / 2,
-                    label.winfo_x() + label.winfo_width() / 2, delta = 1
-            )
+            self.assertIsNotNone(panel.timer)
+            light = panel.light
+            self.assertEqual(light.winfo_width(), light.winfo_height())
+            self.assertEqual(light['style'], 'Warning.TProgressbar')
+            self.assertEqual(float(light['value']), 1)
+            panel.configure_commit_panel('uploading')
+            self.assertEqual(light['style'], 'Success.TProgressbar')
+            self.assertIsNotNone(panel.timer)
             panel.configure_commit_panel('waiting')
-            left = panel.frame_progress.winfo_x()
-            right = panel.winfo_width() - (
-                    panel.button_commit.winfo_x() +
-                    panel.button_commit.winfo_width()
+            self.assertIsNone(panel.timer)
+            log = display.errors.text
+            self.assertEqual(
+                    log.get('1.0', 'end-1c'), 'No errors this session.'
             )
-            self.assertEqual(left, 0)
-            self.assertEqual(right, 40)
+            display.errors.handler.messages.put(
+                    '00:55:55 - ERROR - MDSplus shot failed'
+            )
+            root.after(250, root.quit)
+            root.mainloop()
+            self.assertNotIn('No errors this session.', log.get('1.0', 'end'))
+            self.assertEqual(log['state'], 'disabled')
+            self.assertEqual(log.get(*log.tag_ranges('prefix')),
+                    '00:55:55 - ERROR -')
+            log.event_generate('<Enter>')
+            self.assertEqual(log['highlightbackground'], 'black')
+            self.assertEqual(float(light['value']), 0)
+            status = display.view_status
+            self.assertIs(display.errors.master, root)
+            self.assertEqual(status.frame_shot_number.grid_info()['row'], 0)
+            self.assertEqual(status.frame_machine_state.grid_info()['row'], 0)
+            self.assertEqual(display.errors.grid_info()['row'], 1)
+            self.assertEqual(display.errors.winfo_width(), status.winfo_width())
+            button = panel.button_commit
+            progress = panel.frame_progress
+            for column, widget in enumerate((progress, button)):
+                x, _, width, _ = panel.grid_bbox(column, 0)
+                self.assertAlmostEqual(
+                        widget.winfo_x() + widget.winfo_width() / 2,
+                        x + width / 2, delta = 1
+                )
+            self.assertAlmostEqual(
+                    progress.winfo_y() + progress.winfo_height() / 2,
+                    button.winfo_y() + button.winfo_height() / 2, delta = 1
+            )
+            edge = button.winfo_y() + button.winfo_height()
+            self.assertEqual(panel.winfo_height() - edge, button.winfo_y())
+            self.assertIn('MDSplus shot failed', log.get('1.0', 'end'))
             zoom = monitor.controller_plot.zoom()
             zoom.var_min_time.set(12.)
             zoom.var_max_time.set(12.)

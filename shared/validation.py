@@ -19,23 +19,34 @@ def watch(entry, validate):
     else:
         entry.value = tk.StringVar(entry, name = str(variable))
 
+    owner = validate.__self__
+    window = entry.winfo_toplevel()
+
     def changed(*args):
-        if not entry.pending:
-            entry.pending = entry.after_idle(check)
+        if not getattr(owner, 'pending_validation', None):
+            owner.pending_validation = window.after_idle(check)
+
+    def clear():
+        if getattr(owner, 'pending_validation', None):
+            window.after_cancel(owner.pending_validation)
+            owner.pending_validation = None
+
+    def focus_out(event):
+        clear()
+        validate(event)
+        clear()
 
     def check():
-        entry.pending = None
+        owner.pending_validation = None
         validate(editing = True)
 
     def cancel(event):
-        if entry.pending:
-            entry.after_cancel(entry.pending)
+        clear()
         entry.value.trace_remove('write', trace)
 
-    entry.pending = None
     entry.bind('<Destroy>', cancel, add = '+')
     trace = entry.value.trace_add('write', changed)
-    entry.bind('<FocusOut>', validate)
+    entry.bind('<FocusOut>', focus_out)
 
 
 class Validation:
@@ -52,6 +63,13 @@ class Validation:
             entry.configure(style = 'Invalid.TEntry')
         if message not in self.errors:
             self.errors.append(message)
+
+    def compare(self, message, *entries):
+        """Block submission but defer timing feedback until focus leaves."""
+        if self.editing:
+            self.complete = False
+        else:
+            self.reject(message, *entries)
 
     def number(self, entry, digits, limits = None, message = None):
         """
@@ -76,7 +94,9 @@ class Validation:
                 raise ValueError
         except ValueError:
             self.complete = False
-            if text or (not self.editing and self.focused_out is None):
+            partial = text in ('', '-', '.', '-.')
+            if not partial or (not self.editing and
+                    (text or not self.focused_out)):
                 self.reject('Fill all entries with finite numbers.', entry)
             return None
 

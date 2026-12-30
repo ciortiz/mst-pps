@@ -7,12 +7,11 @@ Run the signal generator for operating the MST programmable power supplies.
 """
 
 import logging
-import sys
 import traceback
 
-from generator.controller.main import Controller
-from generator.model.main import Model
-from generator.view.main import View
+from .controller.main import Controller
+from .model.main import Model
+from .view.main import View
 from shared.labview_listener import multithread_subscriber
 
 
@@ -43,7 +42,7 @@ if __name__ == '__main__':
                 'Failed to start the application because the PLC-LabVIEW'
                 ' multicast cannot be intercepted. Exiting.'
         )
-        sys.exit(1)
+        raise SystemExit(1)
 
 
 # End

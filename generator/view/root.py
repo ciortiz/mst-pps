@@ -3,7 +3,7 @@
 from tkinter import BooleanVar, Toplevel
 
 from constants import ConstantsGenerator
-from generator.view.commit import FactsSheet
+from .commit import FactsSheet
 from shared import cosmetics
 from shared.root import ApplicationRoot
 
@@ -12,7 +12,12 @@ class RootView(ApplicationRoot):
     """Root `tkinter` window."""
     def __init__(self):
         super().__init__('PPS Signal Generator')
-        self.file.add_command(label = 'Load')
+        self.load = self.custom_theme.menu(
+                self.file, self.custom_theme.custom_default_font
+        )
+        self.file.add_cascade(label = 'Load', menu = self.load)
+        self.load.add_command(label = 'Local')
+        self.load.add_command(label = 'MDSplus')
         self.file.add_command(label = 'Save')
         self.show_hide = self.custom_theme.menu(
                 self.view_menu, self.custom_theme.custom_default_font

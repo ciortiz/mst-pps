@@ -5,8 +5,8 @@ from tkinter import messagebox
 from tkinter.scrolledtext import ScrolledText
 
 from constants import ConstantsShared
-from shared import cosmetics
-from shared.validation import Validation, watch
+from . import cosmetics
+from .validation import Validation, watch
 
 
 def show_help(root, guide):
@@ -139,7 +139,7 @@ class ZoomDialog:
         check = Validation(event, editing)
         start, stop = [check.time(entry) for entry in self.entries]
         if start is not None and start == stop:
-            check.reject('Choose two distinct times.', *self.entries)
+            check.compare('Choose two distinct times.', *self.entries)
         if check.show(self.notice, self.button_done):
             return tuple(sorted((start, stop)))
 

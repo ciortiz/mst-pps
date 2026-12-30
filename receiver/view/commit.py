@@ -2,13 +2,7 @@
 View for the commit interface.
 """
 
-from shared.cosmetics import (
-        Button,
-        Frame,
-        Label,
-        Progressbar
-)
-from shared.utils import configure_widget
+from shared.cosmetics import Button, Frame, Label, Progressbar
 
 
 class CommitView(Frame):
@@ -29,100 +23,56 @@ class CommitView(Frame):
         super().__init__(master=master, **kwargs)
 
         self.frame_progress = Frame(
-                master = self, style = 'Primary.TFrame',
-                row = 0, column = 0, padx = (0, 10), pady = 5,
-                sticky = 'w'
+                self, style = 'Primary.TFrame', row = 0, column = 0,
+                pady = 8
         )
+        self.light = Progressbar(
+                self.frame_progress, style = 'Success.TProgressbar',
+                maximum = 1, row = 0, column = 0, padx = 6
+        )
+        self.light.configure(length = self.light.winfo_reqheight())
         self.label_progress = Label(
-                master = self.frame_progress,
-                text = 'Awaiting data...',
-                style = 'Primary.Important.TLabel',
-                anchor = 'center',
-                width = 25,
-                row = 0, column = 0, pady = (0, 3)
+                self.frame_progress, style = 'Primary.Important.TLabel',
+                row = 0, column = 1
         )
-        self.progressbar_progress = Progressbar(
-                master = self.frame_progress,
-                style = 'Success.TProgressbar',
-                orient = 'horizontal',
-                mode = 'determinate',
-                length = 150,
-                row = 1, column = 0, pady = (3, 0)
-        )
-
         self.button_commit = Button(
-                master = self,
-                text = 'Commit',
-                style = 'Success.TButton',
-                state = 'disabled',
-                row = 0, column = 1, padx = (10, 40), pady = 5,
-                sticky = 'e'
+                self, text = 'Commit', style = 'Success.TButton',
+                state = 'disabled', row = 0, column = 1, pady = 8
         )
+        self.status = self.timer = None
+        self.bind('<Destroy>', self.stop_light)
+        self.configure_commit_panel('waiting')
+
+    def stop_light(self, event = None):
+        """Cancel the previous blink before switching states."""
+        if self.timer is not None:
+            self.after_cancel(self.timer)
+            self.timer = None
+
+    def illuminate(self, delay, on = True):
+        """Alternate between a full and empty bar each half-period in ms."""
+        self.light.configure(value = int(on))
+        if delay:
+            self.timer = self.after(delay, self.illuminate, delay, not on)
 
     def _configure_progress_widgets(self, commit_status):
-        """
-        Configure the style of the progress bar and the text displayed by
-        the associated label based on the state of the commit mechanism.
-
-        Args
-        ----
-        commit_status (str):
-            Operational state of the commit mechanism.
-        """
+        """Keep the light and its text in sync across repeated PLC polls."""
+        if self.status == commit_status:
+            return
+        self.status = commit_status
+        self.stop_light()
         legend = {
-                'waiting': (
-                        'Success.TProgressbar',
-                        'Awaiting data...'
-                ),
-                'failed': (
-                        'Locked.TProgressbar',
-                        'Demand unconfirmed.'
-                ),
-                'locked': (
-                        'Locked.TProgressbar',
-                        'Commit locked.'
-                ),
-                'ready': (
-                        'Warning.TProgressbar',
-                        'Waveforms available.'
-                ),
-                'uploading': (
-                        'Success.TProgressbar',
-                        'Uploading waveforms...'
-                ),
-                'done': (
-                        'Success.TProgressbar',
-                        'Upload complete!'
-                )
+                'waiting': ('Success', 0, 'Awaiting data...'),
+                'failed': ('Locked', 0, 'Demand unconfirmed.'),
+                'locked': ('Locked', 0, 'Commit locked.'),
+                'ready': ('Warning', 600, 'Waveforms available.'),
+                'uploading': ('Success', 150, 'Uploading waveforms...'),
+                'done': ('Success', 0, 'Upload complete!')
         }
-        style, text = legend[commit_status]
-        configure_widget(
-                widget = self.progressbar_progress,
-                attribute = 'style',
-                new_value = style
-        )
-        configure_widget(
-                widget = self.label_progress,
-                attribute = 'text',
-                new_value = text
-        )
-
-        fill = 0 if commit_status in ('waiting', 'uploading') else 100
-        configure_widget(
-                widget = self.progressbar_progress,
-                attribute = 'value',
-                new_value = fill
-        )
-        uploading = commit_status == 'uploading'
-        mode = 'indeterminate' if uploading else 'determinate'
-        configure_widget(
-                widget = self.progressbar_progress,
-                attribute = 'mode',
-                new_value = mode
-        )
-
-        if commit_status == 'uploading':
-            self.progressbar_progress.start(interval = 5)
+        color, delay, text = legend[commit_status]
+        self.label_progress.configure(text = text)
+        self.light.configure(style = f'{color}.TProgressbar')
+        self.illuminate(delay, commit_status != 'waiting')
 
     def _configure_commit_button(self, commit_status):
         """

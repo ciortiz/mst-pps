@@ -75,6 +75,18 @@ class ShotTest(unittest.TestCase):
             self.shots.observe((3, 'IDLE', 18), None)
         self.assertIsNone(self.shots.observe((3, 'IDLE', 34), self.state))
 
+    def test_archive_error_identifies_node(self):
+        mds = Mock()
+        node = mds.Tree.return_value.getNode.return_value
+        node.putData.side_effect = PermissionError('Access denied')
+        with patch.dict('sys.modules', MDSplus = mds):
+            with patch('receiver.model.shots.TEST_MODE', False):
+                with self.assertRaisesRegex(
+                        RuntimeError, 'BTPPS_DEMAND_INTERP.*PermissionError'
+                ):
+                    write_shot(42, self.state)
+        mds.Tree.return_value.close.assert_called_once()
+
     def test_archive(self):
         mds = Mock()
         tree = mds.Tree.return_value

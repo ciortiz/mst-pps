@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import font
 from tkinter import ttk
 
-from shared.widgets import (
+from .widgets import (
         Button as Button,
         Checkbutton as Checkbutton,
         Combobox as Combobox,
@@ -370,40 +370,6 @@ def _theme_settings(colors):
                             ('disabled', 'flat'),
                             ('!pressed !disabled', 'raised'),
                             ('pressed !disabled', 'solid'),
-                    ],
-            },
-    }
-    settings['Locked.Danger.TButton'] = {
-            'configure': {
-                    'background': colors['danger disabled'],
-                    'darkcolor': colors['danger disabled'],
-                    'lightcolor': colors['danger disabled'],
-                    'foreground': colors['disabled secondary fg'],
-                    'bordercolor': colors['danger disabled'],
-                    'borderwidth': 1.0,
-                    'relief': 'flat',
-                    'font': 'big button',
-                    'padding': (20, 10),
-                    'anchor': 'center',
-            },
-            'map': {
-                    'background': [
-                            ('disabled', colors['danger disabled']),
-                    ],
-                    'darkcolor': [
-                            ('disabled', colors['danger disabled']),
-                    ],
-                    'lightcolor': [
-                            ('disabled', colors['danger disabled']),
-                    ],
-                    'foreground': [
-                            ('disabled', colors['disabled secondary fg']),
-                    ],
-                    'bordercolor': [
-                            ('disabled', colors['danger disabled']),
-                    ],
-                    'relief': [
-                            ('disabled', 'flat'),
                     ],
             },
     }

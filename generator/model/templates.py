@@ -18,9 +18,11 @@ class TemplateModel:
     BP_FLATTOP_START = 0.6
     RFP_BT_RAMP_START = -3.
     RFP_BT_INITIAL_START = -1.3
-    RFP_BT_INITIAL_END = 1.
+    RFP_BT_INITIAL_END = 3.
     TOKAMAK_BT_RAMP_START = -7.
     TOKAMAK_BT_FLATTOP_START = -1.
+    CORECOCK_AMPLITUDE = 24.  # primary kA
+    CORECOCK_END = 100.
     CORECOCK_DELAY = 5.
     CORECOCK_RAMP_DOWN = 4.
 
@@ -318,7 +320,7 @@ class TemplateModel:
         BP_end = self.values['var_BP_waveform_end']
         precision = self.constants.TIME_DECIMALS
         core_start = np.round(BP_end + self.CORECOCK_DELAY, precision)
-        core_stop = self.values['var_corecock_end']
+        core_stop = self.CORECOCK_END
         BT_end = np.round(core_stop + self.CORECOCK_RAMP_DOWN, precision)
         if BT_end > max_time:
             latest = max_time - self.CORECOCK_RAMP_DOWN
@@ -329,11 +331,11 @@ class TemplateModel:
         if core_start >= core_stop:
             raise ValueError(
                     f'Core-cocking starts at {core_start:.1f} ms. '
-                    'Choose an earlier BP ramp-down or a later stop.'
+                    'Choose an earlier BP ramp-down.'
             )
 
         ITpri = self.BTW_to_ITpri()
-        core_swing = -np.sign(ITpri) * self.values['var_corecock_amplitude']
+        core_swing = -np.sign(ITpri) * self.CORECOCK_AMPLITUDE
         BT_points = [
                 [min_time, 0.],
                 [self.TOKAMAK_BT_RAMP_START, 0.],
@@ -366,7 +368,8 @@ class TemplateModel:
         float:
             Reversal time in ms.
         """
-        if IP == 0.: IP = 1.  # avoid division by zero
+        if IP == 0.:
+            IP = 1.  # avoid division by zero
 
         # Empirical fit
         legacy_reversal_time = 1e3 * 0.8 * (
@@ -378,7 +381,8 @@ class TemplateModel:
                 - 3.758e-4 * BT0 ** 2 / IP ** 2
         )  # ms
         # Ensure reversal time is bound reasonably
-        legacy_reversal_time = max(1.5, min(legacy_reversal_time, 12.))
+        earliest = TemplateModel.RFP_BT_INITIAL_END + 0.1
+        legacy_reversal_time = max(earliest, min(legacy_reversal_time, 12.))
         legacy_reversal_time = np.round(
                 legacy_reversal_time, ConstantsGenerator.TIME_DECIMALS
         )

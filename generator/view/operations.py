@@ -4,10 +4,11 @@ from decimal import Decimal
 import tkinter as tk
 
 from constants import ConstantsGenerator as PPS
-from generator.model.operations import (
+from ..model.archive import shot_date
+from ..model.operations import (
         NYQUIST, oscillation_start, OscillationErrors
 )
-from generator.view import widgets
+from . import widgets
 from shared import cosmetics
 from shared.dialogs import grab_when_visible
 from shared.validation import Validation, watch
@@ -108,6 +109,63 @@ class OperationDialog(tk.Toplevel):
             self.destroy()
 
 
+class ShotDialog(OperationDialog):
+    """Request an MST shot number and allow cancellation during the read."""
+    def __init__(self, root, apply):
+        super().__init__(root, 'Load MDSplus demand', apply)
+        self.label('MST shot:', 0, 0)
+        self.number = self.entry('', 0, 1, 12)
+        self.number.configure(
+                validatecommand = (self.register(self.valid_number), '%P')
+        )
+        self.label('Load:', 0, 2)
+        self.channel = self.choice(('Both', 'BT', 'BP'), 'Both', 3)
+        self.number.focus_set()
+        self.loading = False
+        self.validate_fields(editing = True)
+
+    @staticmethod
+    def valid_number(text):
+        """Allow deletion or up to ten digits forming a positive integer."""
+        return not text or (
+                len(text) <= 10 and text.isascii() and text.isdecimal()
+                and text[0] != '0'
+        )
+
+    def validate_fields(self, event = None, editing = False):
+        if self.loading:
+            return
+        check = Validation(event, editing)
+        text = self.number.get()
+        self.number.configure(style = 'Valid.TEntry')
+        try:
+            shot_date(text)
+        except ValueError as error:
+            if editing and len(text) < 10:
+                check.complete = False
+            else:
+                check.reject(str(error), self.number)
+        if check.show(self.notice, self.button_done):
+            return int(text)
+
+    def done(self):
+        number = self.validate_fields()
+        if number is not None:
+            self.loading = True
+            self.button_done.configure(state = 'disabled', text = 'Loading...')
+            self.number.configure(state = 'disabled')
+            self.channel.configure(state = 'disabled')
+            self.apply(number, self.channel.get())
+
+    def failed(self, error):
+        """Keep the shot available for a retry."""
+        self.loading = False
+        self.number.configure(state = 'normal')
+        self.channel.configure(state = 'readonly')
+        self.button_done.configure(state = 'normal', text = 'Done')
+        self.notice.configure(text = f'{type(error).__name__}: {error}')
+
+
 class ArithmeticDialog(OperationDialog):
     """Choose one field, an arithmetic operation and an inclusive interval."""
     def __init__(self, root, apply):
@@ -139,7 +197,7 @@ class ArithmeticDialog(OperationDialog):
         field = self.field.get().removesuffix(' primary')
         amount = check.number(self.amount, PPS.CURRENT_DECIMALS)
         if operation == 'Divide' and amount == 0:
-            check.reject('Cannot divide by zero.', self.amount)
+            check.compare('Cannot divide by zero.', self.amount)
         start = check.time(self.start)
         stop = check.time(self.stop)
         return operation, field, amount, start, stop
@@ -219,7 +277,7 @@ class OscillationDialog(OperationDialog):
             try:
                 oscillation_start(field, settings, self.ramp_down)
             except ValueError as error:
-                check.reject(str(error), *entries)
+                check.compare(str(error), *entries)
         return values
 
     def show_error(self, check, error):

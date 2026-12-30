@@ -1,11 +1,11 @@
 """Generator-specific validated widgets."""
 
-from generator.view.widgets.entry import (
+from .entry import (
         ValidatedBPEntry as ValidatedBPEntry,
         ValidatedBTEntry as ValidatedBTEntry,
         ValidatedTimeEntry as ValidatedTimeEntry,
 )
-from generator.view.widgets.text import (
+from .text import (
         ValidatedBPText as ValidatedBPText,
         ValidatedBTText as ValidatedBTText,
 )

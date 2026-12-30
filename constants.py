@@ -37,6 +37,10 @@ def IT_to_BTW():
 
 class ConstantsShared:
     """Constants shared between both applications."""
+    TREE_NAME = 'MST'
+    BT_NODE = r'\MST_CONTROL::BTPPS_DEMAND_INTERP'
+    BP_NODE = r'\MST_CONTROL::BPPPS_DEMAND_INTERP'
+
     # ... filepaths
     COMMON_FILE = str(config.DATA / 'common.csv')
 
@@ -112,7 +116,6 @@ class ConstantsShared:
 
 class ConstantsGenerator(ConstantsShared):
     """Constants specific to the signal generator."""
-    TREE_NAME = 'MST'
     MAGNETISING_NODE = r'\mraw_ops::mag_cur_rogow_r'
     MAGNETISING_SCALE = -6.0  # primary kA per raw unit
 
@@ -137,7 +140,7 @@ class ConstantsGenerator(ConstantsShared):
     FIGURE_SIZE = (5, 4.5)
 
 
-class ConstantsReceiver:
+class ConstantsReceiver(ConstantsShared):
     """Constants specific to the signal receiver."""
     # ... filepaths
     BT_FILE = str(config.DATA / 'receiver_files/to_BT_channel.bin')
@@ -147,9 +150,6 @@ class ConstantsReceiver:
     LOCKOUT_TIME = 15  # s, prevent user commits below this charge-state t-minus
 
     # ... MDSplus
-    TREE_NAME = 'MST'
-    BT_NODE = r'\MST_CONTROL::BTPPS_DEMAND_INTERP'
-    BP_NODE = r'\MST_CONTROL::BPPPS_DEMAND_INTERP'
     SHOT_DELAY = 15.  # s after leaving the charging state
 
     # ... function generator

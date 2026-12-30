@@ -1,11 +1,11 @@
 """Define the user's interactions with the generator interface."""
 
-from generator.controller.commit import CommitController
-from generator.controller.plot import PlotController
-from generator.controller.root import RootController
-from generator.controller.status import StatusController
-from generator.controller.templates import TemplateController
-from generator.model.templates import TemplateModel
+from .commit import CommitController
+from .plot import PlotController
+from .root import RootController
+from .status import StatusController
+from .templates import TemplateController
+from ..model.templates import TemplateModel
 
 
 class Controller:

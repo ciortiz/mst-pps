@@ -184,6 +184,8 @@ class Text(tk.Text):
         """
         self.colors = styler.colors
         self.validation = 'success'  # record of validation outcome
+        self.accent = ('black' if kwargs.get('state') == 'disabled'
+                else self.colors['primary'])
 
         # Extract `grid`-related args and apply the `grid` method
         grid_args = {key: kwargs.pop(key) for key in [
@@ -198,7 +200,7 @@ class Text(tk.Text):
                 foreground = self.colors['input fg'],
                 selectforeground = self.colors['select fg'],
                 highlightbackground = self.colors['border'],
-                highlightcolor = self.colors['primary'],
+                highlightcolor = self.accent,
                 borderwidth = 1.0,
                 highlightthickness = 1.0,
                 relief = 'flat',
@@ -224,7 +226,7 @@ class Text(tk.Text):
             Event on which to be executed.
         """
         if self.validation == 'success':
-            self.configure(highlightbackground = self.colors['primary'])
+            self.configure(highlightbackground = self.accent)
 
     def off_hover(self, event):
         """
@@ -250,9 +252,11 @@ class Text(tk.Text):
             Event on which to be executed.
         """
         # Borrow the flat border's pixel to keep the widget size fixed.
-        color = 'primary' if self.validation == 'success' else 'danger'
+        color = self.accent
+        if self.validation != 'success':
+            color = self.colors['danger']
         self.configure(
-                highlightcolor = self.colors[color],
+                highlightcolor = color,
                 highlightthickness = 2, borderwidth = 0
         )
 

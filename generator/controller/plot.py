@@ -1,6 +1,6 @@
 """Controller for the waveforms-plot interface."""
 
-from generator.view.plot import PlotType
+from ..view.plot import PlotType
 from shared.dialogs import ZoomDialog
 
 

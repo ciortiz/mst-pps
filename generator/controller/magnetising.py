@@ -7,7 +7,7 @@ from time import monotonic
 
 import numpy as np
 
-from generator.model.magnetising import adjust_bp, read_current
+from ..model.magnetising import adjust_bp, read_current
 from shared.validation import Validation, watch
 
 
@@ -52,7 +52,7 @@ class MagnetisingController:
         entries = self.panel.entries
         start, stop = [check.time(entry) for entry in entries]
         if None not in (start, stop) and start >= stop:
-            check.reject('Start the flat-top before its end.', *entries)
+            check.compare('Start the flat-top before its end.', *entries)
         self.interval = None
         if check.complete and not check.errors:
             self.interval = start, stop
@@ -113,7 +113,7 @@ class MagnetisingController:
                 return
             self.reference_interval = self.interval
             self.reference = shot
-            self.deadline = monotonic() + 30
+            self.deadline = monotonic() + 65
             self.message = f'Reading MST shot {shot}...'
             self.validate(editing = True)
 

@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from constants import ConstantsGenerator
-from generator.model.files import save_common
+from .files import save_common
 from shared.utils import StateVariables
 
 

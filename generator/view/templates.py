@@ -6,7 +6,7 @@ PPS signal generator.
 
 import tkinter as tk
 
-from generator.view import widgets
+from . import widgets
 from shared import cosmetics
 
 

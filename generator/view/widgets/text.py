@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from generator.model.validators import (
+from ...model.validators import (
         BP_limits_validator,
         BT_limits_validator,
         order_validator,
@@ -27,7 +27,7 @@ class ValidatedText(Text):
         """
         super().__init__(master, styler, **kwargs)
         self.view = view
-        self.configure(height = 7, width = 16, wrap = 'none', setgrid = False)
+        self.configure(height = 9, width = 16, wrap = 'none', setgrid = False)
         self.edit_modified(False)
 
     @property

@@ -2,8 +2,8 @@
 
 import tkinter as tk
 
-from generator.view import validators, widgets
-from generator.view.templates import TemplateWaveformsPage
+from . import validators, widgets
+from .templates import TemplateWaveformsPage
 
 
 class Tokamak(TemplateWaveformsPage):
@@ -16,8 +16,6 @@ class Tokamak(TemplateWaveformsPage):
             'var_BP_waveform_end',
             'var_toroidal_field',
             'var_bias_amplitude',
-            'var_corecock_amplitude',
-            'var_corecock_end',
     )
 
     def __init__(self, view, master):
@@ -36,9 +34,8 @@ class Tokamak(TemplateWaveformsPage):
 
         self.init_defaults()
         self.init_basic_controls()
-        self.init_advanced_controls()
 
-        self.init_oscillations('Tokamak', 2)
+        self.init_oscillations('Tokamak', 0)
         self.set_to_default()
 
     def init_defaults(self):
@@ -49,10 +46,7 @@ class Tokamak(TemplateWaveformsPage):
         self.DEFAULT_BP_WAVEFORM_END = 45.  # ms
         self.DEFAULT_TOROIDAL_FIELD = 1300.  # G
 
-        # Advanced parameters
         self.DEFAULT_BIAS_AMPLITUDE = 0.  # kA
-        self.DEFAULT_CORECOCK_AMPLITUDE = 24.  # kA
-        self.DEFAULT_CORECOCK_END = 100.  # ms
 
     def init_basic_controls(self):
         """Initialise the basic-controls interface."""
@@ -94,36 +88,6 @@ class Tokamak(TemplateWaveformsPage):
         )
         self.entry_list.append(self.entry_toroidal_field)
 
-    def init_advanced_controls(self):
-        """Initialise the core-cocking controls."""
-
-        # Core-cocking amplitude
-        self.label_corecock_amplitude = self._custom_label(
-                self.frame_advanced,
-                text = 'Core-cocking amplitude (kA):',
-                row = 0, column = 0
-        )
-        self.var_corecock_amplitude = tk.DoubleVar()
-        self.entry_corecock_amplitude = self._custom_entry(
-                widgets.ValidatedBTEntry,
-                master = self.frame_advanced,
-                is_absolute = True,
-                textvariable = self.var_corecock_amplitude,
-                row = 0, column = 1
-        )
-        self.entry_list.append(self.entry_corecock_amplitude)
-
-        self._custom_label(
-                self.frame_advanced, text = 'Stop core-cocking (ms):',
-                row = 1, column = 0
-        )
-        self.var_corecock_end = tk.DoubleVar()
-        self.entry_corecock_end = self._custom_entry(
-                widgets.ValidatedTimeEntry, self.frame_advanced,
-                self.var_corecock_end, row = 1, column = 1
-        )
-        self.entry_list.append(self.entry_corecock_end)
-
     def set_to_default(self):
         """Reset entries to default values."""
         # Basic parameters
@@ -132,10 +96,7 @@ class Tokamak(TemplateWaveformsPage):
         self.var_BP_waveform_end.set(self.DEFAULT_BP_WAVEFORM_END)
         self.var_toroidal_field.set(self.DEFAULT_TOROIDAL_FIELD)
 
-        # Advanced parameters
         self.var_bias_amplitude.set(self.DEFAULT_BIAS_AMPLITUDE)
-        self.var_corecock_amplitude.set(self.DEFAULT_CORECOCK_AMPLITUDE)
-        self.var_corecock_end.set(self.DEFAULT_CORECOCK_END)
 
         validators.clear_feedback(self)
 

@@ -103,14 +103,20 @@ def write_shot(shot, demand):
     tree = mds.Tree(ConstantsReceiver.TREE_NAME, shot, 'NORMAL')
     try:
         channels = (
-                (tree.getNode(ConstantsReceiver.BT_NODE), demand.bt_wave),
-                (tree.getNode(ConstantsReceiver.BP_NODE), demand.bp_wave)
+                (ConstantsReceiver.BT_NODE, demand.bt_wave),
+                (ConstantsReceiver.BP_NODE, demand.bp_wave)
         )
-        for node, wave in channels:
+        nodes = [(path, tree.getNode(path), wave) for path, wave in channels]
+        for path, node, wave in nodes:
             current = np.interp(times, wave[:, 0], wave[:, 1])
             values = mds.Float64Array(current * 1e3)
             values.setUnits('A')
-            node.putData(mds.Signal(values, None, dimension))
+            try:
+                node.putData(mds.Signal(values, None, dimension))
+            except Exception as error:
+                raise RuntimeError(
+                        f'{path} ({type(error).__name__}): {error}'
+                ) from error
     finally:
         tree.close()
     logging.info('Saved PPS demand for MST shot %s.', shot)

@@ -11,8 +11,8 @@ import time
 import zmq
 
 from constants import ConstantsShared
-from shared.config import TEST_MODE
-from shared.utils import one_time_message, RunOnce
+from .config import TEST_MODE
+from .utils import RunOnce
 
 
 class LabVIEWSubscriber:
@@ -89,10 +89,10 @@ class LabVIEWSubscriber:
     @RunOnce
     def notify_no_message(self):
         """Inform the user that no message was pulled."""
-        logging.error(one_time_message(
-                'Lost the multicast of PLC data. Locking the interface'
+        logging.error(
+                'Lost the PLC-data multicast. Locking the interface'
                 ' until the multicast is recovered.'
-        ))
+        )
 
     def listen_loop(self):
         """
@@ -130,6 +130,7 @@ class LabVIEWSubscriber:
                 self.notify_no_message()
                 self.message_received = False
                 self.broadcast_missing = True
+                self.shot_number = self.state = '--'
                 self.fault_counter = 0
         except zmq.ZMQError as e:
             logging.critical(

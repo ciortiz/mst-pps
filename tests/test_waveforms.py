@@ -56,7 +56,7 @@ class WaveformTest(unittest.TestCase):
         self.assertIs(previous, self.model.revert_state)
 
     def test_reversal(self):
-        self.assertEqual(TemplateModel.reversal_time(0., 0.), 1.5)
+        self.assertEqual(TemplateModel.reversal_time(0., 0.), 3.1)
         self.assertEqual(TemplateModel.reversal_time(200., 280.), 6.5)
 
     def test_rfp_fixed_times(self):
@@ -68,34 +68,33 @@ class WaveformTest(unittest.TestCase):
                 'checkbutton_F_ramp': False
         })
         bt, bp = model.RFP_arrays()
-        np.testing.assert_array_equal(bt[:4, 0], [-14., -3., -1.3, 1.])
+        np.testing.assert_array_equal(bt[:4, 0], [-14., -3., -1.3, 3.])
         np.testing.assert_array_equal(
                 bp[:, 0], [-14., -13.9, .5, .6, 40., 50., 106.]
         )
 
-    def tokamak(self, end, stop):
+    def tokamak(self, end):
         return TemplateModel({
                 'var_plasma_current': 50., 'var_toroidal_field': 1300.,
                 'var_BP_flattop_end': 40., 'var_BP_waveform_end': end,
-                'var_bias_amplitude': 0., 'var_corecock_amplitude': 24.,
-                'var_corecock_end': stop
+                'var_bias_amplitude': 0.
         }).tokamak_arrays()
 
     def test_tokamak_linked_timing(self):
-        for end, stop in ((45., 100.), (52.3, 98.7), (96.9, 102.)):
-            bt, bp = self.tokamak(end, stop)
+        for end in (45., 52.3, 94.9):
+            bt, bp = self.tokamak(end)
             np.testing.assert_array_equal(
                     bp[:, 0], [-14., -13.9, .5, .6, 40., end, 106.]
             )
             self.assertEqual(bp[5, 1], 0.)
             np.testing.assert_array_equal(bt[:4, 0], [-14., -7., -1., end])
             self.assertEqual(bt[2, 1], bt[3, 1])
-            np.testing.assert_allclose(bt[4:7, 0], [end + 5., stop, stop + 4.])
+            np.testing.assert_allclose(bt[4:7, 0], [end + 5., 100., 104.])
             np.testing.assert_array_equal(bt[4:7, 1], [-24., -24., 0.])
             self.assertTrue(order_validator(bt))
             self.assertEqual(bt[-1, 0], 106.)
 
     def test_tokamak_conflicts(self):
-        for end, stop in ((95., 100.), (96., 100.), (45., 102.1)):
+        for end in (95., 96.):
             with self.assertRaises(ValueError):
-                self.tokamak(end, stop)
+                self.tokamak(end)

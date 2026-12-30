@@ -3,7 +3,7 @@
 import numpy as np
 
 from constants import ConstantsGenerator as PPS
-from generator.model.templates import TemplateModel
+from .templates import TemplateModel
 
 
 def order_validator(array):
@@ -147,9 +147,6 @@ def template_errors(values):
             'plasma_current': ('plasma current', -ip_max, ip_max, 'kA'),
             'toroidal_field': ('toroidal field', -bt_max, bt_max, 'G'),
             'bias_amplitude': ('BP bias', 0, PPS.BP_MAX_PRIMARY, 'kA'),
-            'corecock_amplitude': (
-                    'core-cocking amplitude', 0, PPS.BT_MAX_PRIMARY, 'kA'
-            )
     }
     first, last = PPS.TIME_INTERVAL
     for key, value in fields.items():
@@ -182,19 +179,11 @@ def template_errors(values):
         yield issue('Start ramp-down before it ends.', start, stop)
 
     if not rfp:
-        end = fields['corecock_end']
-        latest = last - TemplateModel.CORECOCK_RAMP_DOWN
-        if end is not None and end > latest:
-            yield issue(f'Stop core-cocking by {latest} ms.', 'corecock_end')
-        if None not in (b, end):
-            earliest = round(
-                    b + TemplateModel.CORECOCK_DELAY, PPS.TIME_DECIMALS
+        latest = TemplateModel.CORECOCK_END - TemplateModel.CORECOCK_DELAY
+        if b is not None and b >= latest:
+            yield issue(
+                    f'End ramp-down before {latest} ms for core-cocking.', stop
             )
-            if end <= earliest:
-                yield issue(
-                        f'Stop core-cocking after it starts at {earliest} ms.',
-                        stop, 'corecock_end'
-                )
         return
 
     ip, bt = fields['plasma_current'], fields['toroidal_field']
@@ -211,6 +200,7 @@ def template_errors(values):
 
     ramp = values['checkbutton_F_ramp']
     reversal = fields['reversal_time']
+    initial_end = TemplateModel.RFP_BT_INITIAL_END
     if F > 0 and not ramp:
         if bt == 0:
             yield issue(
@@ -224,16 +214,18 @@ def template_errors(values):
             except ValueError as error:
                 yield issue(str(error), 'reversal_time')
             else:
-                if time != TemplateModel.BIAS_END and not 1 < time < a:
+                if (time != TemplateModel.BIAS_END
+                        and not initial_end < time < a):
                     yield issue(
                             f'BT reaches F at {time} ms. Adjust reversal so '
-                            'this falls after 1 ms and before ramp-down.',
+                            f'this falls after {initial_end} ms and before '
+                            'ramp-down.',
                             'reversal_time', start
                     )
         return
 
-    if reversal is not None and reversal <= TemplateModel.RFP_BT_INITIAL_END:
-        yield issue('Set reversal after 1 ms.', 'reversal_time')
+    if reversal is not None and reversal <= initial_end:
+        yield issue(f'Set reversal after {initial_end} ms.', 'reversal_time')
     if F == 0:
         if None not in (reversal, b) and reversal >= b:
             yield issue(
@@ -247,7 +239,7 @@ def template_errors(values):
     sequence.extend(['BT_flattop_start', start])
     labels = {
             'reversal_time': 'reversal', 'F_ramp_start': 'the F ramp',
-            'BT_flattop_start': 'BT flat-top', start: 'ramp-down'
+            'BT_flattop_start': 'reversal flat-top', start: 'ramp-down'
     }
     for left, right in zip(sequence, sequence[1:]):
         t1, t2 = fields[left], fields[right]

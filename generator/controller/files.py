@@ -1,10 +1,50 @@
-"""Controller for the local waveform file dialogs."""
+"""Controller for local waveform files and archived MST demands."""
 
+from concurrent.futures import Future
 import os
+from threading import Thread
 from tkinter import filedialog, messagebox
 
-from generator.model import validators
-from generator.model.files import load_waveforms, save_waveforms
+from ..model import validators
+from ..model.archive import load_shot
+from ..model.files import load_waveforms, save_waveforms
+from ..view.operations import ShotDialog
+
+
+def load_archive(view, accept):
+    """Read only the selected nodes and retain other plotted demand."""
+    def read(number, channel, future):
+        try:
+            future.set_result(load_shot(number, channel))
+        except Exception as error:
+            future.set_exception(error)
+
+    def start(number, channel):
+        future = Future()
+        Thread(
+                target = read, args = (number, channel, future), daemon = True
+        ).start()
+
+        def monitor():
+            if not future.done():
+                dialog.after(100, monitor)
+                return
+            if future.exception():
+                dialog.failed(future.exception())
+                return
+            waves = future.result()
+            state = view.model.temp_state
+            if channel == 'BT':
+                accept(waves[0], state.bp_wave)
+            elif channel == 'BP':
+                accept(state.bt_wave, waves[0])
+            else:
+                accept(*waves)
+            dialog.destroy()
+
+        dialog.after(100, monitor)
+
+    dialog = ShotDialog(view.view_root, start)
 
 
 def load_local(view, accept):

@@ -23,7 +23,10 @@ class ConfigTest(unittest.TestCase):
                         f'generator_ip_address = {q}127.0.0.1{q}\n'
                         f'generator_port = {q}2000{q}\n'
                 )
+                with (root / 'config.ini').open('a') as ini:
+                    ini.write(f'[mdsplus]\narchive_server = {q}archive{q}\n')
                 cfg = run_path(str(script))
+                self.assertEqual(cfg['ARCHIVE_SERVER'], 'archive')
                 self.assertFalse(cfg['TEST_MODE'])
                 self.assertEqual(cfg['GENERATOR_PORT'], 2000)
                 self.assertEqual(cfg['GENERATOR_IP_ADDRESS'], '127.0.0.1')

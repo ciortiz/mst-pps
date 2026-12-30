@@ -3,18 +3,18 @@
 import tkinter as tk
 from tkinter import messagebox
 
-from generator.model import operations
-from generator.model.templates import (
+from ..model import operations
+from ..model.templates import (
         load_parameters,
         save_parameters,
         TemplateModel,
 )
-from generator.model.validators import (
+from ..model.validators import (
         full_limits_validator, full_order_validator, template_errors
 )
-from generator.view import validators
-from generator.view.operations import OscillationDialog
-from shared.validation import Validation
+from ..view import validators
+from ..view.operations import OscillationDialog
+from shared.validation import Validation, watch
 
 
 class TemplateController:
@@ -49,7 +49,7 @@ class TemplateController:
             name = variables[str(entry['textvariable'])]
             self.entries[name] = entry
             self.initial[name] = float(entry.get())
-            entry.bind('<FocusOut>', self.validate_fields)
+            watch(entry, self.validate_fields)
         if page.mode == 'RFP':
             page.checkbutton_F_ramp.command = self.update_ramp
             page.checkbutton_reversal_time.command = self.update_reversal
@@ -126,9 +126,9 @@ class TemplateController:
         if not preview:
             self.settings = settings
 
-    def validate_fields(self, event = None):
+    def validate_fields(self, event = None, editing = False):
         """Show independent input and timing errors together."""
-        check = Validation(event)
+        check = Validation(event, editing)
         values = {}
         for name, entry in self.entries.items():
             if entry.instate(['disabled']):
@@ -136,12 +136,20 @@ class TemplateController:
                 entry.configure(style = 'Valid.TEntry')
                 if not entry.get() or (entry.get() in ('-', '.', '-.')):
                     entry.replace_value(self.initial[name])
-            values[name] = check.number(entry, entry.digits)
+            if name.endswith(('_time', '_start', '_end')):
+                values[name] = check.time(entry)
+            else:
+                values[name] = check.number(entry, entry.digits)
         for name in self.page.parameters:
             if name.startswith('checkbutton_'):
                 values[name] = getattr(self.page, name).state
         for message, names in template_errors(values):
-            check.reject(message, *(self.entries[name] for name in names))
+            timing = any(
+                    name.endswith(('_time', '_start', '_end'))
+                    for name in names
+            )
+            report = check.compare if timing else check.reject
+            report(message, *(self.entries[name] for name in names))
         valid = check.show(self.page.label_notice)
         self.page.button_preview.configure(
                 state = 'normal' if valid else 'disabled'

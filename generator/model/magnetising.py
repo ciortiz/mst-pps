@@ -3,7 +3,7 @@
 import numpy as np
 
 from constants import ConstantsGenerator as PPS
-from generator.model.operations import replace_interval, TIMES
+from .operations import replace_interval, TIMES
 from shared.config import TEST_MODE
 
 

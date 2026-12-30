@@ -3,13 +3,13 @@
 import matplotlib as mpl
 
 from constants import ConstantsGenerator
-from generator.view import plot
-from generator.view.commit import (
+from . import plot
+from .commit import (
         ButtonPanel, CommitView, FieldEntries, MagnetisingView
 )
-from generator.view.rfp import RFP
-from generator.view.root import RootView
-from generator.view.tokamak import Tokamak
+from .rfp import RFP
+from .root import RootView
+from .tokamak import Tokamak
 from shared import cosmetics
 from shared.status import StatusView
 
@@ -32,6 +32,13 @@ class View:
         self.init_root()
         self.init_states()
         self.set_grid_weights()
+        root = self.view_root
+        root.update_idletasks()
+        width = min(root.winfo_reqwidth() + 50, root.winfo_screenwidth())
+        height = min(
+                root.winfo_reqheight() + 80, root.winfo_screenheight() - 70
+        )
+        root.geometry(f'{width}x{height}')
 
     def mainloop(self):
         """Commence the `tkinter` main thread."""
